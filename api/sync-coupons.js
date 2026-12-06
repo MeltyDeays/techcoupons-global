@@ -40,6 +40,7 @@ export default async function handler(req, res) {
 
   const mode = String(req.query?.mode || 'all').toLowerCase();
   const isProductsOnly = mode === 'products';
+  const isCouponsOnly = mode === 'coupons';
 
   const results = {
     timestamp: new Date().toISOString(),
@@ -121,7 +122,7 @@ export default async function handler(req, res) {
   const aliAppSecret = process.env.ALI_APP_SECRET;
   const aliTrackingId = process.env.ALI_TRACKING_ID;
 
-  if (aliAppKey && aliAppSecret) {
+  if (aliAppKey && aliAppSecret && !isCouponsOnly) {
     if (!isProductsOnly) {
       try {
         const { deals, rawCouponItems } = await fetchAliExpressMultiCountryDeals({
@@ -161,7 +162,7 @@ export default async function handler(req, res) {
         results.productsRefresh = { status: 'ERROR', message: err.message };
       }
     }
-  } else if (aliAppKey && !aliAppSecret) {
+  } else if (aliAppKey && !aliAppSecret && !isCouponsOnly) {
     results.aliexpress = { status: 'MISSING_SECRET', message: 'Falta ALI_APP_SECRET para firmar requests con HMAC-SHA256' };
   }
 

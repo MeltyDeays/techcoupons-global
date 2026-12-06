@@ -19,7 +19,7 @@ import { scoreGamingProduct } from './sync-gaming-catalog.js';
 
 const __filename = fileURLToPath(import.meta.url);
 
-export const CURATED_EXCLUDE_RE = /\b(funda|fundas|carcasa|carcasas|estuche|patines|skates|mouse feet|grip tape|pegatina|sticker|keycaps?\b|teclas de repuesto|cable de repuesto|thumb\s*grip|joystick cap|silicone cover|case only|storage bag|faceplate|protector|repuesto|reemplazo|rodillo|scroll wheel|rueda de metal|replacement|shell only|cover for|bag for|stand for|holder for|suelto|spare part|empty box|only case|solo funda|solo cable|pantalla de repuesto|lcd replacement|battery replacement)\b/i;
+export const CURATED_EXCLUDE_RE = /\b(funda|fundas|carcasa|carcasas|estuche|patines|skates|mouse feet|grip tape|pegatina|sticker|keycaps?\b|teclas de repuesto|cable de repuesto|kit de cableado|cables duros|hardwire kit|thumb\s*grip|joystick cap|silicone cover|case only|storage bag|faceplate|protector|repuesto|reemplazo|rodillo|scroll wheel|rueda de metal|replacement|shell only|cover for|bag for|stand for|holder for|suelto|spare part|empty box|only case|solo funda|solo cable|pantalla de repuesto|lcd replacement|battery replacement)\b/i;
 
 export const CURATED_CATEGORY_SPECS = [
   {

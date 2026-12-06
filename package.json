@@ -10,7 +10,9 @@
     "test": "node --test tests/**/*.test.js",
     "sync:aliexpress": "node --env-file=.env scripts/sync-aliexpress-api.js",
     "sync:gaming": "node --env-file=.env scripts/sync-gaming-catalog.js --to-db",
-    "sync:curated": "node --env-file=.env scripts/sync-curated-catalog.js --to-db"
+    "sync:curated": "node --env-file=.env scripts/sync-curated-catalog.js --to-db",
+    "autopilot:daily": "node --env-file=.env scripts/autopilot-daily.js",
+    "autopilot:trends": "node --env-file=.env scripts/autopilot-trends.js --to-db"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

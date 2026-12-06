@@ -418,6 +418,64 @@ export async function deactivateProductsByIdsInDB(ids = [], poolOverride = null)
   return res.rows.map((r) => r.id);
 }
 
+const AUTO_PRODUCT_ORIGINS = [
+  'trend_radar_auto',
+  'aliexpress_api_curated',
+  'aliexpress_api_gaming'
+];
+
+export async function pruneStaleAutoProductsInDB(
+  { maxPerCategory = 35, staleDaysWithoutDiscount = 14 } = {},
+  poolOverride = null
+) {
+  const p = poolOverride || getPool();
+  if (!p) return { prunedNoDiscount: 0, prunedOverflow: 0, totalPruned: 0 };
+
+  await ensureProductsSchema(p);
+  const days = Math.max(1, Number(staleDaysWithoutDiscount) || 14);
+  const maxPerCat = Math.max(5, Number(maxPerCategory) || 35);
+
+  const noDiscRes = await p.query(
+    `UPDATE public.cuponestech_products
+     SET is_active = false, updated_at = NOW()
+     WHERE is_active = true
+       AND source_origin = ANY($1::text[])
+       AND COALESCE(NULLIF(discount, ''), '0%') = '0%'
+       AND created_at < NOW() - ($2::text || ' days')::interval
+     RETURNING id`,
+    [AUTO_PRODUCT_ORIGINS, String(days)]
+  );
+
+  const overflowRes = await p.query(
+    `WITH ranked AS (
+       SELECT id,
+              ROW_NUMBER() OVER (
+                PARTITION BY category
+                ORDER BY COALESCE(NULLIF(regexp_replace(COALESCE(discount, ''), '[^0-9]', '', 'g'), ''), '0')::int DESC,
+                         updated_at DESC
+              ) AS rn
+       FROM public.cuponestech_products
+       WHERE is_active = true
+         AND source_origin = ANY($1::text[])
+     )
+     UPDATE public.cuponestech_products p
+     SET is_active = false, updated_at = NOW()
+     FROM ranked r
+     WHERE p.id = r.id
+       AND r.rn > $2
+     RETURNING p.id`,
+    [AUTO_PRODUCT_ORIGINS, maxPerCat]
+  );
+
+  const prunedNoDiscount = noDiscRes.rowCount || 0;
+  const prunedOverflow = overflowRes.rowCount || 0;
+  return {
+    prunedNoDiscount,
+    prunedOverflow,
+    totalPruned: prunedNoDiscount + prunedOverflow
+  };
+}
+
 export async function getCustomCategoriesFromDB(poolOverride = null) {
   const p = poolOverride || getPool();
   if (!p) return [];
