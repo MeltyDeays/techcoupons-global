@@ -14,7 +14,8 @@ import {
   Plus,
   Package,
   TicketPercent,
-  RefreshCw
+  RefreshCw,
+  Search
 } from 'lucide-react';
 import { VERIFIED_COUPONS, validateCoupon, MAX_VERIFIED_AGE_DAYS } from '../data/verifiedCoupons.js';
 import { CATEGORY_SLUGS } from '../data/i18nDictionaries.js';
@@ -100,6 +101,20 @@ export default function AdminDashboard() {
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
   const [imgPreviewError, setImgPreviewError] = useState(false);
+
+  // --- Búsqueda directa en AliExpress API ---
+  const [searchTerm, setSearchTerm] = useState('');
+  const [searchCountry, setSearchCountry] = useState('US');
+  const [searchSort, setSearchSort] = useState('LAST_VOLUME_DESC');
+  const [onlyDiscounted, setOnlyDiscounted] = useState(true);
+  const [searchingApi, setSearchingApi] = useState(false);
+  const [searchNotice, setSearchNotice] = useState(null);
+  const [apiResults, setApiResults] = useState([]);
+  const productFormRef = useRef(null);
+
+  // --- Sincronización manual de cupones (Admitad -> PostgreSQL) ---
+  const [syncingCoupons, setSyncingCoupons] = useState(false);
+  const [syncCouponsResult, setSyncCouponsResult] = useState(null);
 
   // --- Estado de cupones verificados (flujo existente) ---
   const [form, setForm] = useState(EMPTY_COUPON);
@@ -365,6 +380,115 @@ export default function AdminDashboard() {
     setImgPreviewError(false);
   };
 
+  const handleSearchAliExpressApi = async (e) => {
+    e.preventDefault();
+    const q = searchTerm.trim();
+    if (!q) {
+      setSearchNotice({ type: 'warning', message: 'Escribe un producto o palabra clave (ej. hall effect keyboard).' });
+      return;
+    }
+
+    setSearchingApi(true);
+    setSearchNotice(null);
+    try {
+      const params = new URLSearchParams({
+        q,
+        country: searchCountry,
+        sort: searchSort,
+        onlyDiscounted: String(onlyDiscounted),
+        pageSize: '20'
+      });
+      const res = await fetch(`/api/aliexpress-search?${params.toString()}`, {
+        headers: buildAuthHeaders()
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        let message = data?.error || `Error al buscar en AliExpress API (HTTP ${res.status}).`;
+        if (res.status === 401) {
+          message = 'Acceso no autorizado (HTTP 401): ingresa o verifica tu "Admin Secret" arriba para buscar en AliExpress API.';
+        }
+        setSearchNotice({ type: 'warning', message });
+        return;
+      }
+
+      const list = Array.isArray(data.products) ? data.products : [];
+      setApiResults(list);
+      setSearchNotice({
+        type: list.length ? 'success' : 'warning',
+        message: list.length
+          ? `${list.length} productos encontrados con tu enlace de afiliado ya generado.`
+          : 'Sin resultados para esa búsqueda con descuento. Prueba desactivar "Solo con descuento" o cambiar palabras clave.'
+      });
+    } catch {
+      setSearchNotice({ type: 'warning', message: 'Error de red conectando con /api/aliexpress-search.' });
+    } finally {
+      setSearchingApi(false);
+    }
+  };
+
+  const handleUseApiProduct = (item) => {
+    const cleanPrice = (val) => String(val || '').replace(/^[A-Z]{3}\s*/i, '').trim();
+    const validCat = CATEGORY_SLUGS.includes(item.category) || customCategories.some((c) => c.slug === item.category)
+      ? item.category
+      : 'tech-gadgets';
+    setProductForm((prev) => ({
+      ...prev,
+      trackingInput: item['Promotion Url'] || '',
+      imageInput: item['Image Url'] || '',
+      title: item['Product Desc'] || '',
+      originPrice: cleanPrice(item['Origin Price']),
+      discountPrice: cleanPrice(item['Discount Price']),
+      discount: item.Discount || '',
+      currency: item.Currency || 'USD',
+      productId: item.ProductId || '',
+      category: validCat,
+      countries: Array.isArray(item.countries) && item.countries.length ? item.countries.join(', ') : 'global'
+    }));
+    editedFieldsRef.current = {
+      trackingInput: true,
+      imageInput: true,
+      title: true,
+      originPrice: true,
+      discountPrice: true,
+      discount: true,
+      currency: true,
+      productId: true
+    };
+    setEditedFields(editedFieldsRef.current);
+    setImgPreviewError(false);
+    setSaveNotice(null);
+    productFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleSyncCouponsNow = async () => {
+    setSyncingCoupons(true);
+    setSyncCouponsResult(null);
+    try {
+      const res = await fetch('/api/sync-coupons', {
+        method: 'POST',
+        headers: buildAuthHeaders()
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        const msg = res.status === 401
+          ? 'No autorizado (HTTP 401): ingresa tu Admin Secret en la barra superior o CRON_SECRET.'
+          : (data?.error || `Error sincronizando (HTTP ${res.status}).`);
+        setSyncCouponsResult({ type: 'error', message: msg });
+        return;
+      }
+      const adm = data.results?.admitad || {};
+      const saved = data.results?.savedToDb ?? data.results?.syncedCoupons?.length ?? 0;
+      setSyncCouponsResult({
+        type: 'success',
+        message: `Sincronización completada (${adm.source || 'Admitad'}): ${adm.fetched ?? 0} leídos · ${adm.cartValid ?? adm.valid ?? 0} cupones con código · ${saved} guardados en BD.`
+      });
+    } catch {
+      setSyncCouponsResult({ type: 'error', message: 'Error de red al conectar con /api/sync-coupons.' });
+    } finally {
+      setSyncingCoupons(false);
+    }
+  };
+
   // --- Helpers de cupones (flujo existente) ---
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const draft = toCoupon(form);
@@ -460,8 +584,150 @@ export default function AdminDashboard() {
             </div>
           </section>
 
+          {/* Buscador directo en AliExpress API (producto específico con enlace de afiliado) */}
+          <section className="rounded-2xl border border-[#DED4C6] bg-white p-5 shadow-sm space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-extrabold flex items-center gap-2">
+                  <Search className="h-4 w-4 text-[#B85332]" />
+                  <span>Buscar producto específico en AliExpress API</span>
+                </h2>
+                <p className="text-xs text-[#574B40]">
+                  Busca cualquier producto (ej. teclado mecánico o hall effect) y obtén el enlace con tu cookie de afiliado ya asignada.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSearchAliExpressApi} className="grid gap-2.5 sm:grid-cols-12 items-end">
+              <label className="sm:col-span-5 block text-xs font-bold text-[#574B40]">
+                Producto / palabra clave
+                <input
+                  type="text"
+                  className={`${inputCls} mt-1`}
+                  placeholder="Ej. hall effect keyboard, teclado mecánico..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+              </label>
+              <label className="sm:col-span-2 block text-xs font-bold text-[#574B40]">
+                Ordenar por
+                <select
+                  className={`${inputCls} mt-1`}
+                  value={searchSort}
+                  onChange={(e) => setSearchSort(e.target.value)}
+                >
+                  <option value="LAST_VOLUME_DESC">Más vendidos</option>
+                  <option value="DISCOUNT_DESC">Mayor descuento</option>
+                  <option value="SALE_PRICE_ASC">Menor precio</option>
+                  <option value="SALE_PRICE_DESC">Mayor precio</option>
+                </select>
+              </label>
+              <label className="sm:col-span-2 block text-xs font-bold text-[#574B40]">
+                País envío
+                <select
+                  className={`${inputCls} mt-1`}
+                  value={searchCountry}
+                  onChange={(e) => setSearchCountry(e.target.value)}
+                >
+                  <option value="US">US (EE.UU.)</option>
+                  <option value="ES">ES (España)</option>
+                  <option value="MX">MX (México)</option>
+                  <option value="GB">GB (Reino Unido)</option>
+                  <option value="CL">CL (Chile)</option>
+                  <option value="CO">CO (Colombia)</option>
+                  <option value="GLOBAL">Global</option>
+                </select>
+              </label>
+              <label className="sm:col-span-2 flex items-center gap-1.5 text-xs font-bold text-[#574B40] pb-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={onlyDiscounted}
+                  onChange={(e) => setOnlyDiscounted(e.target.checked)}
+                  className="accent-[#B85332]"
+                />
+                <span>Solo con descuento</span>
+              </label>
+              <button
+                type="submit"
+                disabled={searchingApi}
+                className="sm:col-span-1 inline-flex items-center justify-center gap-1 rounded-xl bg-[#1F1B18] px-3 py-2 text-xs font-extrabold text-[#FCF9F4] hover:bg-[#38312B] disabled:opacity-50"
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span>{searchingApi ? '...' : 'Buscar'}</span>
+              </button>
+            </form>
+
+            {searchNotice && (
+              <div
+                className={`rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+                  searchNotice.type === 'success'
+                    ? 'border-[#3D6352]/40 bg-[#3D6352]/10 text-[#2E4E3F]'
+                    : 'border-[#D4A359] bg-[#F8F2E8] text-[#7A3B24]'
+                }`}
+              >
+                {searchNotice.message}
+              </div>
+            )}
+
+            {apiResults.length > 0 && (
+              <ul className="divide-y divide-[#EFE7DA] max-h-96 overflow-y-auto pr-1">
+                {apiResults.map((item) => {
+                  const pid = item.ProductId;
+                  const promoUrl = item['Promotion Url'];
+                  const isCopied = copiedId === `api-${pid}`;
+                  const comm = item['Direct linking commission rate (%)'];
+                  return (
+                    <li key={pid} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-2.5">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={item['Image Url']}
+                          alt={item['Product Desc']}
+                          className="h-14 w-14 rounded-xl object-cover border border-[#DED4C6] bg-[#F2ECE1] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#1F1B18] line-clamp-1">{item['Product Desc']}</p>
+                          <p className="text-xs text-[#574B40] flex flex-wrap items-center gap-2">
+                            <span className="font-extrabold text-[#B85332]">{item['Discount Price']}</span>
+                            {item['Origin Price'] && item['Origin Price'] !== item['Discount Price'] && (
+                              <span className="line-through text-[#8A7B70]">{item['Origin Price']}</span>
+                            )}
+                            {item.Discount && (
+                              <span className="rounded bg-[#B85332]/15 px-1.5 py-0.5 text-[10px] font-extrabold text-[#B85332]">
+                                -{item.Discount.replace(/^-/, '')}
+                              </span>
+                            )}
+                            {comm && <span className="text-[11px] font-semibold text-[#3D6352]">Comisión {comm}%</span>}
+                          </p>
+                          <p className="text-[11px] text-[#6E6055] truncate">{promoUrl}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLink(`api-${pid}`, promoUrl)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#D8C8B4] bg-[#FCF9F4] px-2.5 py-1.5 text-xs font-bold text-[#1F1B18] hover:border-[#B85332]"
+                        >
+                          {isCopied ? <Check className="h-3.5 w-3.5 text-[#3D6352]" /> : <Copy className="h-3.5 w-3.5" />}
+                          <span>{isCopied ? 'Copiado' : 'Copiar link'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleUseApiProduct(item)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#B85332] px-2.5 py-1.5 text-xs font-bold text-[#FCF9F4] hover:bg-[#9E4224]"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Usar en formulario</span>
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
           {/* Formulario SiteStripe + Vista Previa */}
-          <section className="grid gap-6 lg:grid-cols-12">
+          <section ref={productFormRef} className="grid gap-6 lg:grid-cols-12">
             <form onSubmit={handlePublishProduct} className="lg:col-span-7 space-y-4 rounded-2xl border border-[#DED4C6] bg-white p-5 shadow-sm">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-extrabold">Alta manual con AliExpress SiteStripe</h2>
@@ -853,9 +1119,51 @@ export default function AdminDashboard() {
           </section>
         </div>
       ) : (
-        <div>
-          <p className="text-sm text-[#574B40] mb-6">
-            Fuente única: <code>src/data/verifiedCoupons.js</code>. Solo se publican cupones completos, vigentes y verificados hace
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-[#DED4C6] bg-white p-5 shadow-sm space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-extrabold">Sincronización automática (Admitad → PostgreSQL)</h2>
+                <p className="text-xs text-[#574B40]">
+                  Importa cupones activos y próximos desde Admitad OAuth2 API con el enlace de afiliado oficial de AliExpress.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSyncCouponsNow}
+                disabled={syncingCoupons}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B85332] px-4 py-2 text-xs font-extrabold text-[#FCF9F4] hover:bg-[#9E4224] disabled:opacity-50 shrink-0"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${syncingCoupons ? 'animate-spin' : ''}`} />
+                <span>{syncingCoupons ? 'Sincronizando...' : 'Sincronizar cupones ahora'}</span>
+              </button>
+            </div>
+            <label className="flex items-center gap-2 text-xs font-bold text-[#574B40]">
+              <Lock className="h-3.5 w-3.5 text-[#B85332] shrink-0" />
+              <span className="shrink-0">Admin Secret:</span>
+              <input
+                type="password"
+                value={adminSecret}
+                onChange={handleSecretChange}
+                placeholder="Requerido si CRON_SECRET / ADMIN_SECRET está activo"
+                className="w-full max-w-xs rounded-lg border border-[#D8C8B4] bg-[#FCF9F4] px-2.5 py-1 text-xs font-normal"
+              />
+            </label>
+            {syncCouponsResult && (
+              <div
+                className={`rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                  syncCouponsResult.type === 'success'
+                    ? 'border-[#3D6352]/40 bg-[#3D6352]/10 text-[#2E4E3F]'
+                    : 'border-[#9E4224]/40 bg-[#9E4224]/10 text-[#9E4224]'
+                }`}
+              >
+                {syncCouponsResult.message}
+              </div>
+            )}
+          </section>
+
+          <p className="text-sm text-[#574B40]">
+            Fuente estática de respaldo: <code>src/data/verifiedCoupons.js</code>. Solo se publican cupones completos, vigentes y verificados hace
             ≤ {MAX_VERIFIED_AGE_DAYS} días. Añade la entrada generada abajo al array <code>VERIFIED_COUPONS</code> y despliega.
           </p>
 

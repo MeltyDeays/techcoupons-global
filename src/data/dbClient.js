@@ -23,7 +23,7 @@ function getPool() {
 }
 
 export function buildActiveCouponsQuery({ store = null, country = 'global', category = null, limit = 50 } = {}) {
-  const conditions = ['valid_until > NOW()', "coupon_scope = 'cart'"];
+  const conditions = ['valid_from <= NOW()', 'valid_until > NOW()', "coupon_scope = 'cart'"];
   const values = [];
   let idx = 1;
 
@@ -174,6 +174,8 @@ function mapRowToCoupon(r) {
     lastVerifiedAt: r.last_verified_at ? new Date(r.last_verified_at).toISOString() : '',
     affiliateUrl: r.affiliate_url,
     category: r.category,
+    couponScope: r.coupon_scope,
+    sourceOrigin: r.source_origin,
     title: { es: r.title_es, en: r.title_en || r.title_es },
     notes: r.notes_es || r.notes_en ? { es: r.notes_es, en: r.notes_en } : undefined
   };

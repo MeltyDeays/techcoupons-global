@@ -85,6 +85,11 @@ describe('Cupones verificados', () => {
   });
 
   it('V10: Ingestión automática normaliza feeds de Admitad y AliExpress con países globales y regionales', () => {
+    const nowMs = Date.now();
+    const startIso = new Date(nowMs - 24 * 60 * 60 * 1000).toISOString();
+    const endIso = new Date(nowMs + 10 * 24 * 60 * 60 * 1000).toISOString();
+    const upcomingIso = new Date(nowMs + 2 * 24 * 60 * 60 * 1000).toISOString();
+
     const admitadFeed = [
       {
         id: 101,
@@ -94,8 +99,8 @@ describe('Cupones verificados', () => {
         discount: 10,
         discount_type: 'fixed',
         min_spend: 50,
-        date_start: '2026-11-01T00:00:00Z',
-        date_end: '2026-11-30T23:59:59Z',
+        date_start: startIso,
+        date_end: endIso,
         gotolink: 'https://ad.admitad.com/g/12345/'
       },
       {
@@ -106,16 +111,75 @@ describe('Cupones verificados', () => {
         discount: 5,
         discount_type: 'fixed',
         min_spend: 25,
-        date_start: '2026-11-01T00:00:00Z',
-        date_end: '2026-11-30T23:59:59Z',
+        date_start: startIso,
+        date_end: endIso,
         gotolink: 'https://ad.admitad.com/g/67890/'
+      },
+      {
+        id: 971141,
+        promocode: 'HUKD5',
+        name: 'UK New User codes:\r\nHUKD5: £15-£5',
+        regions: ['GB'],
+        discount: '33%',
+        species: 'promocode',
+        date_start: startIso,
+        date_end: endIso,
+        goto_link: 'https://rzekl.com/g/r1tevjhrf1/'
+      },
+      {
+        id: 972484,
+        promocode: 'AEUKDEC31',
+        name: 'UK Christmas Sale Code AEUKDEC31: 31 GBP off on orders over 245 GBP',
+        regions: ['GB'],
+        discount: '12%',
+        species: 'promocode',
+        date_start: upcomingIso,
+        date_end: endIso,
+        goto_link: 'https://rzekl.com/g/9slct87tcp/'
+      },
+      {
+        id: 972478,
+        promocode: 'OTUCS51',
+        name: 'WW Christmas Sale Codes\r\nGet $51 off orders over $460 — OTUCS51',
+        description: 'Excluded countries: US,ES,GB,MX',
+        regions: ['US', 'ES', 'GB', 'MX', 'PA', 'EC'],
+        discount: '11%',
+        species: 'promocode',
+        date_start: startIso,
+        date_end: endIso,
+        goto_link: 'https://rzekl.com/g/dw8xc79p4a/'
+      },
+      {
+        id: 861990,
+        promocode: 'NOT REQUIRED',
+        name: '30% discount for First Order in Poland',
+        regions: ['PL'],
+        discount: '30%',
+        species: 'action',
+        date_start: startIso,
+        date_end: null,
+        goto_link: 'https://rzekl.com/g/792f6wdh5w/'
       }
     ];
 
-    const { valid } = parseAndValidateFeed(admitadFeed, 'admitad');
-    assert.equal(valid.length, 2);
+    const { valid } = parseAndValidateFeed(admitadFeed, 'admitad', { allowUpcoming: true });
+    assert.equal(valid.length, 5);
     assert.deepEqual(valid[0].countries, ['global']);
     assert.deepEqual(valid[1].countries, ['es']);
+    assert.equal(valid[2].currency, 'GBP');
+    assert.equal(valid[2].discountValue, 5);
+    assert.equal(valid[2].minSpend, 15);
+    assert.equal(valid[2].userType, 'new');
+    assert.equal(valid[2].affiliateUrl, 'https://s.click.aliexpress.com/e/_c3mBZjPN');
+    assert.equal(valid[3].currency, 'GBP');
+    assert.equal(valid[3].discountValue, 31);
+    assert.equal(valid[3].minSpend, 245);
+    assert.deepEqual(valid[4].countries, ['pa', 'ec']);
+    assert.equal(valid[4].discountValue, 51);
+    assert.equal(valid[4].minSpend, 460);
+
+    // Por defecto sin allowUpcoming, el cupón futuro (AEUKDEC31) se oculta en validación pública
+    assert.ok(validateCoupon(valid[3], new Date(nowMs)).includes('not started'));
   });
 
   it('V11: isNewUserCoupon detecta correctamente cupones para cuentas nuevas vs universales', () => {

@@ -10,6 +10,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { validateCoupon } from '../src/data/verifiedCoupons.js';
 import { upsertCouponToDB } from '../src/data/dbClient.js';
+import { AFFILIATE_CONFIG } from '../src/config/affiliateConfig.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -58,16 +59,23 @@ async function getXmlContent() {
   throw new Error(`No se pudo obtener el feed XML (ni por URL ni en ${localPath})`);
 }
 
+function safeIso(raw) {
+  const val = String(raw || '').trim();
+  if (!val || /^none$/i.test(val)) return '';
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+}
+
 function parseCouponFromXml(xmlChunk, { sourceUrl = 'https://portals.aliexpress.com' } = {}) {
   const idMatch = xmlChunk.match(/<coupon id="(\d+)">/);
   const rawId = idMatch ? idMatch[1] : '';
-  const codeMatch = xmlChunk.match(/<promocode>(.*?)<\/promocode>/);
+  const codeMatch = xmlChunk.match(/<promocode>([\s\S]*?)<\/promocode>/);
   const code = codeMatch ? codeMatch[1].trim() : '';
-  const isCartCode = /^[A-Za-z0-9]{5,12}$/.test(code) && !/^not[\s_]?required$/i.test(code);
+  const isCartCode = /^[A-Za-z0-9_-]{4,20}$/.test(code) && !/^not[\s_]?required$/i.test(code);
   const couponScope = isCartCode ? 'cart' : 'campaign';
 
-  const nameMatch = xmlChunk.match(/<name>(.*?)<\/name>/);
-  const name = nameMatch ? nameMatch[1].trim() : '';
+  const nameMatch = xmlChunk.match(/<name>([\s\S]*?)<\/name>/);
+  const name = nameMatch ? nameMatch[1].replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
   const descMatch = xmlChunk.match(/<description>([\s\S]*?)<\/description>/);
   const desc = descMatch ? descMatch[1].trim() : '';
   const dateStartMatch = xmlChunk.match(/<date_start>(.*?)<\/date_start>/);
@@ -83,7 +91,7 @@ function parseCouponFromXml(xmlChunk, { sourceUrl = 'https://portals.aliexpress.
   let minSpend = 0;
   let userType = 'all';
 
-  if (name.includes('New User') || desc.includes('New User') || name.includes('NEWUS')) {
+  if (name.includes('New User') || desc.includes('New User') || name.includes('NEWUS') || name.includes('HUKD')) {
     userType = 'new';
   }
 
@@ -147,6 +155,9 @@ function parseCouponFromXml(xmlChunk, { sourceUrl = 'https://portals.aliexpress.
   } else if (lowerName.includes('us new user') || lowerName.includes('newus')) {
     countries = ['us'];
     currency = 'USD';
+  } else if (lowerName.includes('uk new user') || lowerName.includes('hukd')) {
+    countries = ['gb'];
+    currency = 'GBP';
   } else if (lowerName.includes('oeud') || lowerDesc.includes('bg, hr, cy, ee, gr, lv, lt, lu, mt, ro, sk, si')) {
     countries = ['bg', 'hr', 'cy', 'ee', 'gr', 'lv', 'lt', 'lu', 'mt', 'ro', 'sk', 'si'];
     currency = 'USD';
@@ -158,8 +169,14 @@ function parseCouponFromXml(xmlChunk, { sourceUrl = 'https://portals.aliexpress.
   }
 
   const cleaned = name.replace(/,/g, '');
+  const mRange = cleaned.match(/([£$€])\s*(\d+)\s*[-–—]\s*[£$€]?\s*(\d+)/);
   const m1 = cleaned.match(/(?:get|code\s+\w+:)?\s*(?:us|ca|au|mx)?\s*[\$€£]?\s*(\d+)\s*(?:€|円|usd|eur|gbp)?\s*(?:off|de descuento|de remise)?\s*(?:on orders over|orders over|en compras mínimas de|d'achat|dès)\s*(?:us|ca|au|mx)?\s*[\$€£]?\s*(\d+)/i);
-  if (m1) {
+  if (mRange) {
+    minSpend = parseFloat(mRange[2]);
+    discountValue = parseFloat(mRange[3]);
+    if (mRange[1] === '£') currency = 'GBP';
+    else if (mRange[1] === '€') currency = 'EUR';
+  } else if (m1) {
     discountValue = parseFloat(m1[1]);
     minSpend = parseFloat(m1[2]);
   } else {
@@ -190,20 +207,20 @@ function parseCouponFromXml(xmlChunk, { sourceUrl = 'https://portals.aliexpress.
     discountValue: discountValue || 3,
     maxDiscount: null,
     minSpend: minSpend || 15,
-    validFrom: new Date(dateStart).toISOString(),
-    validUntil: new Date(dateEnd).toISOString(),
+    validFrom: safeIso(dateStart),
+    validUntil: safeIso(dateEnd),
     channel: 'both',
     sourceUrl: String(sourceUrl || '').trim(),
     lastVerifiedAt: new Date().toISOString(),
-    affiliateUrl: 'https://s.click.aliexpress.com/e/_c3mBZjPN',
+    affiliateUrl: AFFILIATE_CONFIG.aliexpressBaseTrackingUrl,
     category: null,
     title: {
       es: `Descuento de ${symbol}${discountValue} en compras desde ${symbol}${minSpend} — Código ${code}`,
       en: `${symbol}${discountValue} off orders over ${symbol}${minSpend} — Code ${code}`
     },
     notes: {
-      es: `Promoción oficial 11.11 de AliExpress. Válido en checkout para cuentas con país de envío: ${countries.join(', ').toUpperCase()}.`,
-      en: `Official AliExpress 11.11 promo. Valid at checkout for accounts shipping to: ${countries.join(', ').toUpperCase()}.`
+      es: `Promoción oficial verificada de AliExpress. Válido en checkout para cuentas con país de envío: ${countries.join(', ').toUpperCase()}.`,
+      en: `Verified official AliExpress promo. Valid at checkout for accounts shipping to: ${countries.join(', ').toUpperCase()}.`
     }
   };
 }
@@ -212,6 +229,7 @@ export function parseAdmitadXml(xmlContent, options = {}) {
   const couponMatches = xmlContent.match(/<coupon id="(\d+)">([\s\S]*?)<\/coupon>/g) || [];
   const valid = [];
   const invalid = [];
+  const allowUpcoming = Boolean(options.allowUpcoming);
 
   for (const chunk of couponMatches) {
     const c = parseCouponFromXml(chunk, options);
@@ -221,7 +239,7 @@ export function parseAdmitadXml(xmlContent, options = {}) {
       invalid.push({ coupon: c, errors: ['sourceUrl'] });
       continue;
     }
-    const errors = validateCoupon(c);
+    const errors = validateCoupon(c, new Date(), { allowUpcoming });
     if (errors.length === 0) {
       valid.push(c);
     } else {

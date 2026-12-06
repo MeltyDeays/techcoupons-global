@@ -58,8 +58,8 @@ export function createProductsHandler(deps = {}) {
 
     if (req.method === 'GET') {
       try {
-        const { category = null, country = null, limit = 100 } = req.query || {};
-        const parsedLimit = Math.min(Math.max(Number(limit) || 100, 1), 300);
+        const { category = null, country = null, limit = 250 } = req.query || {};
+        const parsedLimit = Math.min(Math.max(Number(limit) || 250, 1), 500);
         const [products, categories] = await Promise.all([
           getProducts({ category: category || null, country: country || null, limit: parsedLimit }),
           getCategories()

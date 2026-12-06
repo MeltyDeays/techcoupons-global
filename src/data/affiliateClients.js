@@ -42,7 +42,7 @@ export async function getAdmitadAccessToken({
   return data.access_token;
 }
 
-export async function fetchAdmitadActiveCoupons({ token, clientId, clientSecret, websiteId, limit = 100 }) {
+export async function fetchAdmitadActiveCoupons({ token, clientId, clientSecret, websiteId, limit = 500 }) {
   let activeToken = token;
   if (!activeToken && clientId && clientSecret) {
     activeToken = await getAdmitadAccessToken({ clientId, clientSecret });
@@ -52,21 +52,36 @@ export async function fetchAdmitadActiveCoupons({ token, clientId, clientSecret,
     throw new Error('Falta ADMITAD_API_TOKEN o (ADMITAD_CLIENT_ID + ADMITAD_CLIENT_SECRET)');
   }
 
-  const endpoint = websiteId
-    ? `https://api.admitad.com/coupons/website/${websiteId}/?limit=${limit}&status=active`
-    : `https://api.admitad.com/coupons/?limit=${limit}&status=active`;
+  const baseEndpoint = websiteId
+    ? `https://api.admitad.com/coupons/website/${websiteId}/`
+    : 'https://api.admitad.com/coupons/';
 
-  const res = await fetch(endpoint, {
-    headers: { Authorization: `Bearer ${activeToken}` }
-  });
+  const allResults = [];
+  let offset = 0;
+  const maxPages = 5;
 
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Admitad API error (${res.status}): ${errText}`);
+  for (let page = 0; page < maxPages; page++) {
+    const res = await fetch(`${baseEndpoint}?limit=${limit}&offset=${offset}&status=active`, {
+      headers: { Authorization: `Bearer ${activeToken}` }
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Admitad API error (${res.status}): ${errText}`);
+    }
+
+    const json = await res.json();
+    const batch = Array.isArray(json.results) ? json.results : [];
+    allResults.push(...batch);
+
+    const totalCount = Number(json._meta?.count || 0);
+    if (!batch.length || (totalCount > 0 && allResults.length >= totalCount) || batch.length < limit) {
+      break;
+    }
+    offset += batch.length;
   }
 
-  const json = await res.json();
-  return json.results || [];
+  return allResults;
 }
 
 /**
@@ -272,6 +287,55 @@ export async function fetchAliExpressPromoProducts({
   );
 
   const products = data?.aliexpress_affiliate_featuredpromo_products_get_response?.resp_result?.result?.products?.product || [];
+  return Array.isArray(products) ? products : [products].filter(Boolean);
+}
+
+const VALID_PRODUCT_QUERY_SORTS = new Set([
+  'LAST_VOLUME_DESC',
+  'LAST_VOLUME_ASC',
+  'SALE_PRICE_ASC',
+  'SALE_PRICE_DESC'
+]);
+
+/**
+ * Busca productos específicos por palabra clave en AliExpress Portals (Open Platform)
+ * devolviendo productos ya con promotion_link vinculado al trackingId del afiliado.
+ */
+export async function searchAliExpressProducts({
+  keywords,
+  shipToCountry = 'US',
+  targetCurrency = 'USD',
+  targetLanguage = 'ES',
+  sort = 'LAST_VOLUME_DESC',
+  pageNo = 1,
+  pageSize = 20,
+  appKey,
+  appSecret,
+  trackingId = 'default'
+}) {
+  const cleanKeywords = String(keywords || '').trim();
+  if (!cleanKeywords) return [];
+
+  const apiSort = VALID_PRODUCT_QUERY_SORTS.has(sort) ? sort : 'LAST_VOLUME_DESC';
+  const params = {
+    keywords: cleanKeywords,
+    sort: apiSort,
+    page_no: String(Math.max(1, Number(pageNo) || 1)),
+    page_size: String(Math.min(Math.max(1, Number(pageSize) || 20), 40)),
+    target_currency: String(targetCurrency || 'USD').toUpperCase(),
+    target_language: String(targetLanguage || 'ES').toUpperCase(),
+    ...(shipToCountry && String(shipToCountry).toUpperCase() !== 'GLOBAL'
+      ? { ship_to_country: String(shipToCountry).toUpperCase() }
+      : {})
+  };
+
+  const data = await callAliExpressOpenPlatform(
+    'aliexpress.affiliate.product.query',
+    params,
+    { appKey, appSecret, trackingId }
+  );
+
+  const products = data?.aliexpress_affiliate_product_query_response?.resp_result?.result?.products?.product || [];
   return Array.isArray(products) ? products : [products].filter(Boolean);
 }
 

@@ -10,6 +10,7 @@ import {
 } from '../src/data/affiliateClients.js';
 import { parseAndValidateFeed } from '../scripts/ingest-coupons.js';
 import { mergeCatalogDeals } from '../scripts/sync-aliexpress-api.js';
+import { createAliExpressSearchHandler } from '../api/aliexpress-search.js';
 
 describe('Radar Oficial Sincronizador (api/sync-coupons.js)', () => {
   it('SYNC-01: Responde en standby ordenado cuando no hay API keys configuradas', async () => {
@@ -172,5 +173,66 @@ describe('Radar Oficial Sincronizador (api/sync-coupons.js)', () => {
     assert.equal(merged[0]['Code Name'], 'BASE1');
     assert.deepEqual(merged[0].countries, ['global']);
     assert.deepEqual(merged[1].countries, ['br']);
+  });
+
+  it('SYNC-07: aliexpress-search valida auth, keywords, filtra descuentos y devuelve promotion_link', async () => {
+    const makeRes = () => {
+      const out = { statusCode: 0, body: null };
+      return {
+        out,
+        setHeader() {},
+        status(c) { out.statusCode = c; return this; },
+        json(d) { out.body = d; return this; },
+        end() { return this; }
+      };
+    };
+
+    const unauthHandler = createAliExpressSearchHandler({
+      isAdminSecretMissingInProd: () => false,
+      isAuthorizedWithAdminSecret: () => false
+    });
+    const r401 = makeRes();
+    await unauthHandler({ method: 'GET', headers: {}, query: { q: 'keyboard' } }, r401);
+    assert.equal(r401.out.statusCode, 401);
+
+    const okHandler = createAliExpressSearchHandler({
+      isAdminSecretMissingInProd: () => false,
+      isAuthorizedWithAdminSecret: () => true,
+      getCreds: () => ({ appKey: 'k', appSecret: 's', trackingId: 'tr1' }),
+      searchAliExpressProducts: async () => [
+        {
+          product_id: 111,
+          product_title: 'Hall Effect Keyboard 60%',
+          product_main_image_url: 'https://img.test/kb.jpg',
+          promotion_link: 'https://s.click.aliexpress.com/e/kb111',
+          target_original_price: '100.00',
+          target_sale_price: '49.00',
+          target_sale_price_currency: 'USD',
+          discount: '51%',
+          commission_rate: '5.0%'
+        },
+        {
+          product_id: 222,
+          product_title: 'Full Price Keycaps',
+          product_main_image_url: 'https://img.test/kc.jpg',
+          promotion_link: 'https://s.click.aliexpress.com/e/kc222',
+          target_original_price: '20.00',
+          target_sale_price: '20.00',
+          target_sale_price_currency: 'USD',
+          discount: '0%'
+        }
+      ]
+    });
+
+    const r400 = makeRes();
+    await okHandler({ method: 'GET', headers: {}, query: {} }, r400);
+    assert.equal(r400.out.statusCode, 400);
+
+    const r200 = makeRes();
+    await okHandler({ method: 'GET', headers: {}, query: { q: 'hall effect keyboard', onlyDiscounted: 'true' } }, r200);
+    assert.equal(r200.out.statusCode, 200);
+    assert.equal(r200.out.body.total, 1);
+    assert.equal(r200.out.body.products[0].ProductId, '111');
+    assert.equal(r200.out.body.products[0]['Promotion Url'], 'https://s.click.aliexpress.com/e/kb111');
   });
 });

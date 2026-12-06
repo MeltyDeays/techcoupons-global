@@ -25,6 +25,7 @@ describe('Filtro público de coupon_scope', () => {
   it('buildActiveCouponsQuery incluye coupon_scope = \'cart\' en el WHERE', () => {
     const { sql, values } = buildActiveCouponsQuery({ country: 'us' });
     assert.match(sql, /coupon_scope\s*=\s*'cart'/);
+    assert.match(sql, /valid_from\s*<=\s*NOW\(\)/);
     assert.match(sql, /valid_until\s*>\s*NOW\(\)/);
     assert.deepEqual(values, ['us', 50]);
   });

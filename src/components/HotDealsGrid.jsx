@@ -40,7 +40,11 @@ const SITE_CATEGORY_ICONS = {
 export default function HotDealsGrid({
   localeConfig,
   storeFilter = null,
-  categoryFilter = null
+  categoryFilter = null,
+  searchQuery = '',
+  onClearSearch = null,
+  showCategoryFilter = true,
+  compactGrid = false
 }) {
   const [activeCategory, setActiveCategory] = useState(categoryFilter || 'all');
   const [visibleCount, setVisibleCount] = useState(20);
@@ -54,10 +58,14 @@ export default function HotDealsGrid({
     setVisibleCount(20);
   }, [categoryFilter]);
 
+  useEffect(() => {
+    setVisibleCount(20);
+  }, [searchQuery]);
+
   // Carga productos manuales SiteStripe y categorías personalizadas desde PostgreSQL
   useEffect(() => {
     let active = true;
-    fetch('/api/products')
+    fetch('/api/products?limit=400')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active || !data?.ok) return;
@@ -105,11 +113,20 @@ export default function HotDealsGrid({
     [countryDeals, countryIso]
   );
 
-  // Filtrado de productos según la categoría seleccionada
+  // Filtrado de productos según categoría seleccionada y búsqueda del Hero
   const filteredDeals = useMemo(() => {
-    if (activeCategory === 'all') return countryDeals;
-    return countryDeals.filter((d) => d.category === activeCategory);
-  }, [activeCategory, countryDeals]);
+    const base = activeCategory === 'all'
+      ? countryDeals
+      : countryDeals.filter((d) => d.category === activeCategory);
+    const q = String(searchQuery || '').trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((d) =>
+      String(d['Product Desc'] || '').toLowerCase().includes(q) ||
+      String(d.category || '').toLowerCase().includes(q) ||
+      String(d.categoryLabel || '').toLowerCase().includes(q) ||
+      String(d.ProductId || '').toLowerCase().includes(q)
+    );
+  }, [activeCategory, countryDeals, searchQuery]);
 
   const displayedDeals = filteredDeals.slice(0, visibleCount);
 
@@ -184,89 +201,108 @@ export default function HotDealsGrid({
         </div>
 
         {/* Selector de Categorías del Catálogo */}
-        <div className="space-y-2 pt-2 border-t border-[#DED4C6]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#574B40]">
-              {isEs ? 'Filtrar productos por categoría:' : 'Filter products by category:'}
-            </span>
-            {activeCategory !== 'all' && (
+        {(showCategoryFilter || customCategories.length > 0) && (
+          <div className="space-y-2 pt-2 border-t border-[#DED4C6]">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#574B40]">
+                {isEs ? 'Filtrar productos por categoría:' : 'Filter products by category:'}
+              </span>
+              {activeCategory !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => handleCategoryClick('all')}
+                  className="text-[11px] font-bold text-[#B85332] hover:underline"
+                >
+                  {isEs ? 'Ver todas las categorías' : 'View all categories'}
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => handleCategoryClick('all')}
-                className="text-[11px] font-bold text-[#B85332] hover:underline"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition border ${
+                  activeCategory === 'all'
+                    ? 'bg-[#B85332] text-[#FCF9F4] border-[#B85332] shadow-xs'
+                    : 'bg-[#FCF9F4] text-[#574B40] border-[#DED4C6] hover:border-[#B85332] hover:text-[#1F1B18]'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                <span>{isEs ? 'Todas las ofertas' : 'All Deals'}</span>
+                <span className={`text-[10px] ${activeCategory === 'all' ? 'opacity-90' : 'text-[#8A7B70]'}`}>
+                  ({countryDeals.length})
+                </span>
+              </button>
+
+              {catalogCategories.map((cat) => {
+                const slug = cat.slug;
+                const Icon = SITE_CATEGORY_ICONS[slug] || Tag;
+                const label = ui.catShort?.[slug] || dict.categories?.[slug] || cat.label || slug;
+                const count = cat.count || 0;
+                const isActive = activeCategory === slug;
+
+                if (count === 0 && !isActive && !cat.isCustom) return null;
+
+                return (
+                  <button
+                    key={slug}
+                    type="button"
+                    onClick={() => handleCategoryClick(slug)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition border ${
+                      isActive
+                        ? 'bg-[#B85332] text-[#FCF9F4] border-[#B85332] shadow-xs'
+                        : 'bg-[#FCF9F4] text-[#574B40] border-[#DED4C6] hover:border-[#B85332] hover:text-[#1F1B18]'
+                    }`}
+                  >
+                    <Icon className={`h-3.5 w-3.5 ${isActive ? 'text-[#FCF9F4]' : 'text-[#B85332]'}`} />
+                    <span>{label}</span>
+                    <span className={`text-[10px] font-extrabold ${isActive ? 'opacity-90' : 'text-[#8A7B70]'}`}>
+                      ({count})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Vista vacía si la categoría o búsqueda no tiene productos */}
+      {filteredDeals.length === 0 ? (
+        <div className="rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-8 text-center">
+          <p className="text-sm sm:text-base font-bold text-[#1F1B18] mb-3">
+            {searchQuery.trim()
+              ? (isEs
+                  ? `No se encontraron productos para "${searchQuery.trim()}".`
+                  : `No products found matching "${searchQuery.trim()}".`)
+              : (isEs
+                  ? 'No hay productos disponibles en esta categoría actualmente.'
+                  : 'No products available in this category right now.')}
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {searchQuery.trim() && onClearSearch && (
+              <button
+                type="button"
+                onClick={onClearSearch}
+                className="rounded-xl border border-[#B85332] px-4 py-2 text-xs font-bold text-[#B85332] hover:bg-[#B85332]/5 transition"
+              >
+                {isEs ? 'Limpiar búsqueda' : 'Clear search'}
+              </button>
+            )}
+            {activeCategory !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setActiveCategory('all')}
+                className="rounded-xl bg-[#B85332] px-4 py-2 text-xs font-bold text-[#FCF9F4] hover:bg-[#9E4224] transition"
               >
                 {isEs ? 'Ver todas las categorías' : 'View all categories'}
               </button>
             )}
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleCategoryClick('all')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition border ${
-                activeCategory === 'all'
-                  ? 'bg-[#B85332] text-[#FCF9F4] border-[#B85332] shadow-xs'
-                  : 'bg-[#FCF9F4] text-[#574B40] border-[#DED4C6] hover:border-[#B85332] hover:text-[#1F1B18]'
-              }`}
-            >
-              <Layers className="h-3.5 w-3.5" />
-              <span>{isEs ? 'Todas las ofertas' : 'All Deals'}</span>
-              <span className={`text-[10px] ${activeCategory === 'all' ? 'opacity-90' : 'text-[#8A7B70]'}`}>
-                ({countryDeals.length})
-              </span>
-            </button>
-
-            {catalogCategories.map((cat) => {
-              const slug = cat.slug;
-              const Icon = SITE_CATEGORY_ICONS[slug] || Tag;
-              const label = ui.catShort?.[slug] || dict.categories?.[slug] || cat.label || slug;
-              const count = cat.count || 0;
-              const isActive = activeCategory === slug;
-
-              if (count === 0 && !isActive && !cat.isCustom) return null;
-
-              return (
-                <button
-                  key={slug}
-                  type="button"
-                  onClick={() => handleCategoryClick(slug)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition border ${
-                    isActive
-                      ? 'bg-[#B85332] text-[#FCF9F4] border-[#B85332] shadow-xs'
-                      : 'bg-[#FCF9F4] text-[#574B40] border-[#DED4C6] hover:border-[#B85332] hover:text-[#1F1B18]'
-                  }`}
-                >
-                  <Icon className={`h-3.5 w-3.5 ${isActive ? 'text-[#FCF9F4]' : 'text-[#B85332]'}`} />
-                  <span>{label}</span>
-                  <span className={`text-[10px] font-extrabold ${isActive ? 'opacity-90' : 'text-[#8A7B70]'}`}>
-                    ({count})
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Vista vacía si la categoría no tiene productos */}
-      {filteredDeals.length === 0 ? (
-        <div className="rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-8 text-center">
-          <p className="text-sm sm:text-base font-bold text-[#1F1B18] mb-3">
-            {isEs
-              ? 'No hay productos disponibles en esta categoría actualmente.'
-              : 'No products available in this category right now.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => setActiveCategory('all')}
-            className="rounded-xl bg-[#B85332] px-4 py-2 text-xs font-bold text-[#FCF9F4] hover:bg-[#9E4224] transition"
-          >
-            {isEs ? 'Ver todas las categorías' : 'View all categories'}
-          </button>
         </div>
       ) : (
-        /* Grilla de productos (5 columnas en escritorio) */
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 w-full">
+        /* Grilla de productos */
+        <div className={`grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 ${compactGrid ? 'xl:grid-cols-4' : 'lg:grid-cols-4 xl:grid-cols-5'} gap-3 sm:gap-4 w-full`}>
           {displayedDeals.map((deal) => {
             const pid = deal.ProductId;
             const img = deal['Image Url'];

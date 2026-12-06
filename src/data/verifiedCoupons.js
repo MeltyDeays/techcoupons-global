@@ -46,7 +46,7 @@ const isDate = (v) => typeof v === 'string' && !isNaN(new Date(v).getTime());
 const isText = (v) => typeof v === 'string' && v.trim() !== '';
 
 /** Devuelve lista de errores (vacía = publicable). */
-export function validateCoupon(c, now = new Date()) {
+export function validateCoupon(c, now = new Date(), { allowUpcoming = false, maxUpcomingDays = 14 } = {}) {
   if (!c || typeof c !== 'object') return ['not an object'];
   const errors = [];
   if (!isText(c.id)) errors.push('id');
@@ -68,7 +68,12 @@ export function validateCoupon(c, now = new Date()) {
   if (errors.length) return errors;
 
   const t = now.getTime();
-  if (t < new Date(c.validFrom).getTime()) errors.push('not started');
+  const validFromMs = new Date(c.validFrom).getTime();
+  if (t < validFromMs) {
+    if (!allowUpcoming || validFromMs - t > maxUpcomingDays * DAY_MS) {
+      errors.push('not started');
+    }
+  }
   if (t > new Date(c.validUntil).getTime()) errors.push('expired');
   if (t - new Date(c.lastVerifiedAt).getTime() > MAX_VERIFIED_AGE_DAYS * DAY_MS) errors.push('verification stale');
   return errors;

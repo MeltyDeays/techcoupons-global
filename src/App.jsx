@@ -196,19 +196,124 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
     customHeading = `${categoryHeadingLabel} — ${displayCountry} (${localeConfig.currencyCode})`;
   }
 
+  const isTemuOnly = storeFilter === 'temu';
+
+  const couponsSection = (
+    <section
+      id="cupones-verificados"
+      aria-label="Verified Checkout Coupons"
+      className="w-full max-w-full min-w-0 scroll-mt-20"
+    >
+      {!isTemuOnly && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] px-4 py-3 shadow-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <TicketPercent className="h-4 w-4 text-[#B85332] shrink-0" />
+            <h2 className="text-sm sm:text-base font-extrabold text-[#1F1B18] truncate">
+              {localeConfig.lang === 'es'
+                ? 'Cupones Verificados y de Bienvenida'
+                : 'Verified & Welcome Coupons'}
+            </h2>
+          </div>
+          <span className="rounded-lg border border-[#D8C8B4] bg-[#F6F2EA] px-2.5 py-0.5 text-[11px] font-bold text-[#574B40]">
+            {coupons.length} {localeConfig.lang === 'es' ? 'activos' : 'active'}
+          </span>
+        </div>
+      )}
+
+      {/* Audience / User Type Filter Bar */}
+      {coupons.length > 0 && (
+        <div className="mb-4 sm:mb-5 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-3 sm:p-3.5 shadow-xs">
+          <div className="flex items-center gap-2 text-xs font-bold text-[#574B40]">
+            <Users className="h-4 w-4 text-[#B85332]" />
+            <span>{localeConfig.lang === 'es' ? 'Filtrar por tipo de cuenta:' : 'Filter by account type:'}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setUserTypeFilter('all')}
+              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                userTypeFilter === 'all'
+                  ? 'bg-[#1F1B18] text-[#FCF9F4] shadow-xs'
+                  : 'bg-[#F0E9DF] text-[#574B40] hover:bg-[#E5DAC9] hover:text-[#1F1B18]'
+              }`}
+            >
+              {localeConfig.lang === 'es' ? 'Todos' : 'All'} ({coupons.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setUserTypeFilter('regular')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition border ${
+                userTypeFilter === 'regular'
+                  ? 'bg-[#3D6352] text-[#FCF9F4] border-[#3D6352] shadow-xs'
+                  : 'bg-[#F0F6F2] text-[#2A573F] border-[#BBDBC6] hover:bg-[#E2EFE6]'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              <span>{localeConfig.lang === 'es' ? '👥 Para Todos' : '👥 All Shoppers'}</span>
+              <span className="text-[10px] font-bold opacity-80">({regularUserCount})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setUserTypeFilter('new')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition border ${
+                userTypeFilter === 'new'
+                  ? 'bg-[#D97706] text-[#FCF9F4] border-[#D97706] shadow-xs'
+                  : 'bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]/50 hover:bg-[#FDE68A]'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
+              <span>{localeConfig.lang === 'es' ? '🌟 Nuevos Usuarios' : '🌟 New Users Only'}</span>
+              <span className="text-[10px] font-bold opacity-80">({newUserCount})</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {filteredCoupons.length === 0 ? (
+        <div className="rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-6 sm:p-8 text-center">
+          <p className="text-base sm:text-lg font-extrabold text-[#1F1B18] mb-1.5">
+            {coupons.length === 0 && !(storeFilter === 'temu' && !hasTemuInCountry)
+              ? ui.noActiveCartCoupons
+              : ui.miamiNotice(displayCountry, localeConfig.currencyCode)}
+          </p>
+          <p className="text-xs sm:text-sm text-[#6E6055] max-w-xl mx-auto mb-4">
+            {ui.exploreProductDeals(displayCountry)}
+          </p>
+          <div className="mt-2 flex flex-wrap justify-center gap-3">
+            <a
+              href="#catalogo-ofertas"
+              className="rounded-xl bg-[#B85332] px-4 py-2 text-xs font-bold text-[#FCF9F4] hover:bg-[#9E4224] transition shadow-xs"
+            >
+              {ui.viewProductDealsBtn}
+            </a>
+            <Link
+              to={ui.usLockerTarget || '/en-us/temu'}
+              className="rounded-xl border border-[#B85332] px-4 py-2 text-xs font-bold text-[#B85332] hover:bg-[#B85332]/5 transition"
+            >
+              {ui.miamiBtn}
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:gap-5 sm:grid-cols-2 w-full">
+          {filteredCoupons.map((coupon) => (
+            <CouponCard key={coupon.id} coupon={coupon} localeConfig={localeConfig} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <Layout
       localeConfig={localeConfig}
       activeStore={storeFilter}
       activeCategory={categoryFilter}
       activeSection="coupons"
-      bottomContent={
-        <HotDealsGrid
-          localeConfig={localeConfig}
-          storeFilter={storeFilter}
-          categoryFilter={categoryFilter}
-        />
-      }
+      bottomContent={isTemuOnly ? null : couponsSection}
     >
       <SEOHead
         localeConfig={localeConfig}
@@ -230,12 +335,29 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
 
       {/* Compact, Breathable Hero Section */}
       <section className="mb-4 sm:mb-6 w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-4 sm:p-6 shadow-sm">
-        <h1 className="mb-1.5 text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight text-[#1F1B18] leading-snug break-words">
-          {customHeading}
-        </h1>
-        <p className="max-w-3xl text-xs sm:text-sm text-[#574B40] leading-relaxed break-words">
-          {dict.heroSubtitle}
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <h1 className="mb-1.5 text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight text-[#1F1B18] leading-snug break-words">
+              {customHeading}
+            </h1>
+            <p className="max-w-3xl text-xs sm:text-sm text-[#574B40] leading-relaxed break-words">
+              {dict.heroSubtitle}
+            </p>
+          </div>
+          {!isTemuOnly && coupons.length > 0 && (
+            <a
+              href="#cupones-verificados"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#B85332]/40 bg-[#B85332]/10 px-3 py-1.5 text-xs font-extrabold text-[#B85332] hover:bg-[#B85332]/20 transition"
+            >
+              <TicketPercent className="h-3.5 w-3.5" />
+              <span>
+                {localeConfig.lang === 'es'
+                  ? `Ver ${coupons.length} cupones activos ↓`
+                  : `View ${coupons.length} active coupons ↓`}
+              </span>
+            </a>
+          )}
+        </div>
 
         {!hasTemuInCountry && (
           <div className="mt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-[#D4A359]/60 bg-[#F6F2EA] p-3 text-xs text-[#574B40]">
@@ -258,13 +380,17 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
             aria-hidden="true"
             className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-lg bg-[#B85332]/15 text-[#B85332] border border-[#B85332]/20"
           >
-            <TicketPercent className="h-4 w-4" />
+            <Search className="h-4 w-4" />
           </span>
           <input
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={ui.searchPlaceholder(localeConfig.currencyCode)}
+            placeholder={
+              localeConfig.lang === 'es'
+                ? 'Buscar productos (GameSir, Aula F75, UGREEN, mouse, teclados...) o cupones'
+                : ui.searchPlaceholder(localeConfig.currencyCode)
+            }
             className="w-full rounded-xl border border-[#C7B6A2] bg-[#F6F2EA] pl-12 pr-10 py-2.5 text-xs sm:text-sm text-[#1F1B18] placeholder-[#8C7D70] focus:border-[#B85332] focus:outline-none [&::-webkit-search-cancel-button]:hidden"
           />
           {searchQuery ? (
@@ -319,93 +445,19 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
         </div>
       </section>
 
-      {/* Coupon Grid */}
-      <section aria-label="Verified Checkout Coupons" className="w-full max-w-full min-w-0">
-        {/* Audience / User Type Filter Bar */}
-        {coupons.length > 0 && (
-          <div className="mb-4 sm:mb-5 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-3 sm:p-3.5 shadow-xs">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#574B40]">
-              <Users className="h-4 w-4 text-[#B85332]" />
-              <span>{localeConfig.lang === 'es' ? 'Filtrar por tipo de cuenta:' : 'Filter by account type:'}</span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setUserTypeFilter('all')}
-                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                  userTypeFilter === 'all'
-                    ? 'bg-[#1F1B18] text-[#FCF9F4] shadow-xs'
-                    : 'bg-[#F0E9DF] text-[#574B40] hover:bg-[#E5DAC9] hover:text-[#1F1B18]'
-                }`}
-              >
-                {localeConfig.lang === 'es' ? 'Todos' : 'All'} ({coupons.length})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setUserTypeFilter('regular')}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition border ${
-                  userTypeFilter === 'regular'
-                    ? 'bg-[#3D6352] text-[#FCF9F4] border-[#3D6352] shadow-xs'
-                    : 'bg-[#F0F6F2] text-[#2A573F] border-[#BBDBC6] hover:bg-[#E2EFE6]'
-                }`}
-              >
-                <Users className="h-3.5 w-3.5" />
-                <span>{localeConfig.lang === 'es' ? '👥 Para Todos' : '👥 All Shoppers'}</span>
-                <span className="text-[10px] font-bold opacity-80">({regularUserCount})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setUserTypeFilter('new')}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition border ${
-                  userTypeFilter === 'new'
-                    ? 'bg-[#D97706] text-[#FCF9F4] border-[#D97706] shadow-xs'
-                    : 'bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]/50 hover:bg-[#FDE68A]'
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
-                <span>{localeConfig.lang === 'es' ? '🌟 Nuevos Usuarios' : '🌟 New Users Only'}</span>
-                <span className="text-[10px] font-bold opacity-80">({newUserCount})</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {filteredCoupons.length === 0 ? (
-          <div className="rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-6 sm:p-8 text-center">
-            <p className="text-base sm:text-lg font-extrabold text-[#1F1B18] mb-1.5">
-              {coupons.length === 0 && !(storeFilter === 'temu' && !hasTemuInCountry)
-                ? ui.noActiveCartCoupons
-                : ui.miamiNotice(displayCountry, localeConfig.currencyCode)}
-            </p>
-            <p className="text-xs sm:text-sm text-[#6E6055] max-w-xl mx-auto mb-4">
-              {ui.exploreProductDeals(displayCountry)}
-            </p>
-            <div className="mt-2 flex flex-wrap justify-center gap-3">
-              <a
-                href="#catalogo-ofertas"
-                className="rounded-xl bg-[#B85332] px-4 py-2 text-xs font-bold text-[#FCF9F4] hover:bg-[#9E4224] transition shadow-xs"
-              >
-                {ui.viewProductDealsBtn}
-              </a>
-              <Link
-                to={ui.usLockerTarget || '/en-us/temu'}
-                className="rounded-xl border border-[#B85332] px-4 py-2 text-xs font-bold text-[#B85332] hover:bg-[#B85332]/5 transition"
-              >
-                {ui.miamiBtn}
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:gap-5 sm:grid-cols-2 w-full">
-            {filteredCoupons.map((coupon) => (
-              <CouponCard key={coupon.id} coupon={coupon} localeConfig={localeConfig} />
-            ))}
-          </div>
-        )}
-      </section>
+      {isTemuOnly ? (
+        couponsSection
+      ) : (
+        <HotDealsGrid
+          localeConfig={localeConfig}
+          storeFilter={storeFilter}
+          categoryFilter={categoryFilter}
+          searchQuery={searchQuery}
+          onClearSearch={() => setSearchQuery('')}
+          showCategoryFilter={false}
+          compactGrid={true}
+        />
+      )}
     </Layout>
   );
 }

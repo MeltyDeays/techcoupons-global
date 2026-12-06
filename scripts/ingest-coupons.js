@@ -16,6 +16,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { validateCoupon } from '../src/data/verifiedCoupons.js';
 import { parseAliExpressPromoCodeInfo } from '../src/data/affiliateClients.js';
+import { AFFILIATE_CONFIG } from '../src/config/affiliateConfig.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,44 +26,198 @@ function isGlobalRegion(r) {
   return norm === '' || norm === '*' || norm === 'global' || norm === 'all' || norm === 'ww';
 }
 
-function normalizeAdmitad(item) {
-  // Mapeo estándar de objeto cupón devuelto por API /coupons/ de Admitad
-  const validUntil = item.date_end ? new Date(item.date_end).toISOString() : '';
-  const validFrom = item.date_start ? new Date(item.date_start).toISOString() : new Date().toISOString();
+function safeIsoDate(raw, fallback = '') {
+  const val = String(raw ?? '').trim();
+  if (!val || /^none$/i.test(val)) return fallback;
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? fallback : d.toISOString();
+}
 
-  let countries = ['global'];
-  if (Array.isArray(item.regions) && item.regions.length > 0) {
-    const hasGlobal = item.regions.some(isGlobalRegion);
-    countries = hasGlobal ? ['global'] : item.regions.map((r) => String(r).toLowerCase().trim()).filter(Boolean);
+function normalizeCountryIso(code) {
+  const c = String(code || '').toLowerCase().trim();
+  if (!c) return '';
+  if (c === 'uk') return 'gb';
+  if (c === 'srb') return 'rs';
+  return c;
+}
+
+function currencyFromSymbol(sym, prefix = '') {
+  const p = String(prefix || '').toUpperCase();
+  if (sym === '£') return 'GBP';
+  if (sym === '€') return 'EUR';
+  if (p === 'CA') return 'CAD';
+  if (p === 'AU') return 'AUD';
+  if (p === 'MX') return 'MXN';
+  return 'USD';
+}
+
+function parseAdmitadOfferTerms(name, item) {
+  const cleanName = String(name || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const cleanedNoCommas = cleanName.replace(/,/g, '');
+
+  // 1. Rango invertido (ej. "HUKD5: £15-£5", "$20-$5", "€50-€8")
+  const mRange = cleanedNoCommas.match(/([£$€])\s*(\d+(?:\.\d+)?)\s*[-–—]\s*[£$€]?\s*(\d+(?:\.\d+)?)/);
+  if (mRange) {
+    return {
+      currency: currencyFromSymbol(mRange[1]),
+      discountType: 'fixed',
+      discountValue: Number(mRange[3]),
+      minSpend: Number(mRange[2])
+    };
   }
 
-  const desc = String(item.description || item.name || '').toLowerCase();
-  const isNew = desc.includes('new user') || desc.includes('nuevo usuario') || desc.includes('primera compra');
-  const isAppOnly = desc.includes('app only') || desc.includes('solo app') || desc.includes('en la aplicación');
+  // 2. Formato código ISO explícito (ej. "31 GBP off on orders over 245 GBP")
+  const mIso = cleanedNoCommas.match(/(\d+(?:\.\d+)?)\s*(GBP|EUR|USD|MXN|CAD|AUD|BRL|JPY)\s*off\s*(?:on\s*)?orders?\s*over\s*(\d+(?:\.\d+)?)/i);
+  if (mIso) {
+    return {
+      currency: mIso[2].toUpperCase(),
+      discountType: 'fixed',
+      discountValue: Number(mIso[1]),
+      minSpend: Number(mIso[3])
+    };
+  }
+
+  // 3. Formato símbolo estándar (ej. "Get $51 off orders over $460", "Get $12 off on orders over $80")
+  const mSym = cleanedNoCommas.match(/(?:get\s+)?(US|CA|AU|MX)?\s*([£$€])\s*(\d+(?:\.\d+)?)\s*(?:off|de descuento)?\s*(?:on\s*)?(?:orders?\s*over|en compras mínimas de|over)\s*(?:US|CA|AU|MX)?\s*[£$€]?\s*(\d+(?:\.\d+)?)/i);
+  if (mSym) {
+    return {
+      currency: currencyFromSymbol(mSym[2], mSym[1]),
+      discountType: 'fixed',
+      discountValue: Number(mSym[3]),
+      minSpend: Number(mSym[4])
+    };
+  }
+
+  // 4. Formato europeo (ej. "10€ de remise dès 80€", "10 € de descuento ... 80 €")
+  const mEu = cleanedNoCommas.match(/(\d+(?:\.\d+)?)\s*€\s*(?:de remise|de descuento|off).*?(?:dès|desde|over)\s*(\d+(?:\.\d+)?)\s*€/i);
+  if (mEu) {
+    return {
+      currency: 'EUR',
+      discountType: 'fixed',
+      discountValue: Number(mEu[1]),
+      minSpend: Number(mEu[2])
+    };
+  }
+
+  // 5. Respaldo estructurado (payloads normalizados o campo discount/discount_value)
+  const rawDisc = item.discount_value ?? item.discount;
+  let discountType = item.discount_type === 'percent' ? 'percent' : 'fixed';
+  let discountValue = 0;
+
+  if (typeof rawDisc === 'number') {
+    discountValue = rawDisc;
+  } else if (rawDisc != null) {
+    const rawStr = String(rawDisc).trim();
+    if (rawStr.includes('%')) {
+      discountType = 'percent';
+    }
+    const num = Number(rawStr.replace(/[^\d.]/g, ''));
+    if (Number.isFinite(num)) discountValue = num;
+  }
 
   return {
-    id: `admitad-${item.id || item.promocode}`,
-    store: (item.advcampaign_name || '').toLowerCase().includes('temu') ? 'temu' : 'aliexpress',
-    code: String(item.promocode || '').trim(),
-    countries: countries.length ? countries : ['global'],
+    currency: String(item.currency || 'USD').toUpperCase(),
+    discountType,
+    discountValue,
+    minSpend: Number(item.min_spend || item.order_amount || 0)
+  };
+}
+
+function resolveAdmitadCountries(item) {
+  const desc = String(item.description || '');
+  const exclMatch = desc.match(/Excluded countries:\s*([A-Za-z,\s]+)/i);
+  const excludedSet = new Set(
+    (exclMatch?.[1] || '')
+      .split(',')
+      .map(normalizeCountryIso)
+      .filter((c) => /^[a-z]{2}$/.test(c))
+  );
+
+  if (!Array.isArray(item.regions) || item.regions.length === 0) {
+    return ['global'];
+  }
+
+  const hasGlobalToken = item.regions.some(isGlobalRegion);
+  if (hasGlobalToken && excludedSet.size === 0) {
+    return ['global'];
+  }
+
+  const normalized = [...new Set(item.regions.map(normalizeCountryIso).filter(Boolean))]
+    .filter((c) => !isGlobalRegion(c) && !excludedSet.has(c));
+
+  if (normalized.length === 0) return ['global'];
+  // Si vienen ~200+ países sin exclusiones, tratar como global para mantener consultas rápidas
+  if (excludedSet.size === 0 && normalized.length >= 180) return ['global'];
+  return normalized;
+}
+
+export function normalizeAdmitad(item) {
+  // Mapeo estándar de objeto cupón devuelto por API /coupons/ de Admitad
+  const validUntil = safeIsoDate(item.date_end, '');
+  const validFrom = safeIsoDate(item.date_start, new Date().toISOString());
+
+  const campaignName = String(item.campaign?.name || item.advcampaign_name || '');
+  const store = campaignName.toLowerCase().includes('temu') ? 'temu' : 'aliexpress';
+
+  const code = String(item.promocode || '').trim();
+  const isNoCodePlaceholder = /^(not[\s_]?required|не\s*нужен)$/i.test(code);
+  const isCartCode = item.species !== 'action' && !isNoCodePlaceholder && /^[A-Za-z0-9_-]{4,20}$/.test(code);
+  const couponScope = isCartCode ? 'cart' : 'campaign';
+
+  const countries = resolveAdmitadCountries(item);
+  const { currency, discountType, discountValue, minSpend } = parseAdmitadOfferTerms(item.name || item.title, item);
+
+  const cleanName = String(item.name || item.title || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const desc = String(item.description || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const haystack = `${cleanName} ${desc} ${code}`.toLowerCase();
+
+  const isNew = item.customer_type === 'new' ||
+    /\b(new user|nuevo usuario|nuevos usuarios|primera compra|first order|newus|hukd)\b/.test(haystack);
+  const isAppOnly = /\b(app only|solo app|en la aplicación|sólo disponible en la app)\b/.test(haystack);
+
+  const rawAdmitadLink = item.goto_link || item.gotolink || item.promolink || '';
+  const sourceUrl = /^https?:\/\//i.test(rawAdmitadLink) ? rawAdmitadLink : 'https://www.admitad.com';
+  const affiliateUrl = store === 'aliexpress'
+    ? (AFFILIATE_CONFIG.aliexpressBaseTrackingUrl || rawAdmitadLink)
+    : (AFFILIATE_CONFIG.temuBaseTrackingUrl || rawAdmitadLink);
+
+  const prefix = store === 'temu' ? 'temu' : 'ali';
+  const id = `${prefix}-${(code || 'campaign').toLowerCase()}-${item.id || code || 'item'}`;
+
+  const symbol = currency === 'USD' ? '$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : `${currency} `;
+  const titleDiscount = discountType === 'percent' ? `${discountValue}%` : `${symbol}${discountValue}`;
+  const defaultTitleEs = minSpend > 0
+    ? `Descuento de ${titleDiscount} en compras desde ${symbol}${minSpend}${code && isCartCode ? ` — Código ${code}` : ''}`
+    : (cleanName || 'Cupón Oficial Verificado');
+  const defaultTitleEn = minSpend > 0
+    ? `${titleDiscount} off orders over ${symbol}${minSpend}${code && isCartCode ? ` — Code ${code}` : ''}`
+    : (item.name_en || cleanName || 'Verified Official Coupon');
+
+  return {
+    id,
+    store,
+    code,
+    couponScope,
+    sourceOrigin: 'admitad',
+    countries,
     userType: isNew ? 'new' : 'all',
-    currency: item.currency || 'USD',
-    discountType: item.discount_type === 'percent' ? 'percent' : 'fixed',
-    discountValue: Number(item.discount_value || item.discount || 0),
+    currency,
+    discountType,
+    discountValue,
     maxDiscount: null,
-    minSpend: Number(item.min_spend || item.order_amount || 0),
+    minSpend,
     validFrom,
     validUntil,
     channel: isAppOnly ? 'app' : 'both',
-    sourceUrl: item.gotolink || item.promolink || 'https://www.admitad.com',
+    sourceUrl,
     lastVerifiedAt: new Date().toISOString(),
-    affiliateUrl: item.gotolink || item.promolink || '',
+    affiliateUrl,
     category: null,
     title: {
-      es: item.name || item.title || 'Cupón Oficial Verificado',
-      en: item.name_en || item.name || item.title || 'Verified Official Coupon'
+      es: defaultTitleEs,
+      en: defaultTitleEn
     },
-    notes: item.description ? { es: item.description, en: item.description } : undefined
+    notes: desc ? { es: desc, en: desc } : undefined
   };
 }
 
@@ -134,18 +289,20 @@ function normalizeAliExpressPortals(item) {
   };
 }
 
-export function parseAndValidateFeed(rawItems, source = 'manual') {
+export function parseAndValidateFeed(rawItems, source = 'manual', options = {}) {
   const normalized = rawItems.map((item) => {
     if (source === 'admitad') return normalizeAdmitad(item);
     if (source === 'aliexpress') return normalizeAliExpressPortals(item);
     return item;
   });
 
+  const now = options.now || new Date();
+  const allowUpcoming = Boolean(options.allowUpcoming);
   const valid = [];
   const invalid = [];
 
   for (const c of normalized) {
-    const errs = validateCoupon(c);
+    const errs = validateCoupon(c, now, { allowUpcoming });
     if (errs.length === 0) {
       valid.push(c);
     } else {

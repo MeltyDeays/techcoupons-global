@@ -5,7 +5,6 @@
  * Consulta las APIs oficiales de Admitad y AliExpress Portals, descarta
  * cupones vencidos y valida las condiciones de uso reales antes de publicarlos.
  */
-import { validateCoupon } from '../src/data/verifiedCoupons.js';
 import { parseAndValidateFeed } from '../scripts/ingest-coupons.js';
 import {
   fetchAdmitadActiveCoupons,
@@ -14,12 +13,27 @@ import {
 import { upsertCouponToDB } from '../src/data/dbClient.js';
 import { LOCALES, BASE_DOMAIN } from '../src/config/locales.js';
 import { submitIndexNow } from '../src/utils/indexnow.js';
+import { isAuthorizedWithAdminSecret, applyValidatedCorsHeaders } from './_adminAuth.js';
 
 export default async function handler(req, res) {
-  // 1. Verificación de seguridad (Bearer CRON_SECRET o llamada autorizada)
+  if (typeof res.setHeader === 'function') {
+    applyValidatedCorsHeaders(req, res, {
+      methods: 'GET, POST, OPTIONS',
+      cacheControl: 'no-store, max-age=0'
+    });
+  }
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  // 1. Verificación de seguridad (Bearer CRON_SECRET o ADMIN_SECRET desde /admin)
   const cronSecret = process.env.CRON_SECRET;
-  const authHeader = req.headers.authorization || '';
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+  const authHeader = req.headers?.authorization || '';
+  const hasCronMatch = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
+  const hasAdminMatch = Boolean(process.env.ADMIN_SECRET && isAuthorizedWithAdminSecret(req));
+
+  if (cronSecret && !hasCronMatch && !hasAdminMatch) {
     return res.status(401).json({ ok: false, error: 'Unauthorized cron trigger' });
   }
 
@@ -30,53 +44,70 @@ export default async function handler(req, res) {
     syncedCoupons: []
   };
 
-  // 2. Conexión Oficial Admitad (Feed XML en vivo o API OAuth2)
+  // 2. Conexión Oficial Admitad (prioriza API OAuth2 sobre feed XML; XML queda como respaldo)
   const admitadXmlUrl = process.env.ADMITAD_COUPONS_XML_URL;
   const admitadToken = process.env.ADMITAD_API_TOKEN;
   const admitadClientId = process.env.ADMITAD_CLIENT_ID;
   const admitadClientSecret = process.env.ADMITAD_CLIENT_SECRET;
   const admitadWebsiteId = process.env.ADMITAD_WEBSITE_ID;
 
-  if (admitadXmlUrl) {
-    try {
-      const resp = await fetch(admitadXmlUrl);
-      if (resp.ok) {
-        const xmlText = await resp.text();
-        const { parseAdmitadXml } = await import('../scripts/ingest-admitad-xml.js');
-        const parsed = parseAdmitadXml(xmlText);
-        results.admitad = {
-          status: 'CONNECTED',
-          source: 'LIVE_XML_FEED',
-          fetched: parsed.total,
-          valid: parsed.valid.length,
-          rejected: parsed.invalid.length
-        };
-        results.syncedCoupons.push(...parsed.valid);
-      } else {
-        results.admitad = { status: 'ERROR', message: `HTTP ${resp.status} al leer feed XML` };
-      }
-    } catch (err) {
-      results.admitad = { status: 'ERROR', message: err.message };
-    }
-  } else if (admitadToken || (admitadClientId && admitadClientSecret)) {
+  let admitadSynced = false;
+
+  if (admitadToken || (admitadClientId && admitadClientSecret)) {
     try {
       const rawCoupons = await fetchAdmitadActiveCoupons({
         token: admitadToken,
         clientId: admitadClientId,
         clientSecret: admitadClientSecret,
-        websiteId: admitadWebsiteId
+        websiteId: admitadWebsiteId,
+        limit: 500
       });
 
-      const { valid, invalid } = parseAndValidateFeed(rawCoupons, 'admitad');
+      const { valid, invalid } = parseAndValidateFeed(rawCoupons, 'admitad', { allowUpcoming: true });
+      const cartCoupons = valid.filter((c) => c.couponScope === 'cart');
+      const campaignsSkipped = valid.length - cartCoupons.length;
+
       results.admitad = {
         status: 'CONNECTED',
+        source: 'OAUTH2_API',
         fetched: rawCoupons.length,
-        valid: valid.length,
+        valid: cartCoupons.length,
+        cartValid: cartCoupons.length,
+        campaignsSkipped,
         rejected: invalid.length
       };
-      results.syncedCoupons.push(...valid);
+      results.syncedCoupons.push(...cartCoupons);
+      admitadSynced = true;
     } catch (err) {
-      results.admitad = { status: 'ERROR', message: err.message };
+      results.admitad = { status: 'ERROR', source: 'OAUTH2_API', message: err.message };
+    }
+  }
+
+  if (!admitadSynced && admitadXmlUrl) {
+    try {
+      const resp = await fetch(admitadXmlUrl);
+      if (resp.ok) {
+        const xmlText = await resp.text();
+        const { parseAdmitadXml } = await import('../scripts/ingest-admitad-xml.js');
+        const parsed = parseAdmitadXml(xmlText, { allowUpcoming: true });
+        const cartCoupons = parsed.valid.filter((c) => c.couponScope === 'cart');
+        const campaignsSkipped = parsed.valid.length - cartCoupons.length;
+
+        results.admitad = {
+          status: 'CONNECTED',
+          source: 'LIVE_XML_FEED',
+          fetched: parsed.total,
+          valid: cartCoupons.length,
+          cartValid: cartCoupons.length,
+          campaignsSkipped,
+          rejected: parsed.invalid.length
+        };
+        results.syncedCoupons.push(...cartCoupons);
+      } else {
+        results.admitad = { status: 'ERROR', source: 'LIVE_XML_FEED', message: `HTTP ${resp.status} al leer feed XML` };
+      }
+    } catch (err) {
+      results.admitad = { status: 'ERROR', source: 'LIVE_XML_FEED', message: err.message };
     }
   }
 
