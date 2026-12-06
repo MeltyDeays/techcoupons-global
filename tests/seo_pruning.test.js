@@ -5,6 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   LOCALES,
+  POPULAR_LOCALES,
+  POPULAR_LOCALE_CODES,
   BASE_DOMAIN,
   DEFAULT_LOCALE,
   CATEGORY_SLUGS,
@@ -342,5 +344,15 @@ describe('SEO Pruning Policy, SSG, Sitemaps & i18n Banner (R1–R6)', () => {
     const robotsTxt = buildRobotsTxt();
     assert.match(robotsTxt, /^Sitemap: https:\/\/cuponestech\.tech\/sitemap-index\.xml$/m);
     assert.doesNotMatch(robotsTxt, /^Sitemap: https:\/\/cuponestech\.tech\/sitemap\.xml$/m);
+  });
+
+  it('R7: POPULAR_LOCALES expone 18 mercados principales manteniendo los 66 locales intactos para búsqueda y SEO', () => {
+    assert.equal(LOCALES.length, 66);
+    assert.equal(POPULAR_LOCALES.length, 18);
+    assert.equal(POPULAR_LOCALE_CODES.length, 18);
+    for (const reqCode of ['es-us', 'en-us', 'es-mx', 'es-es', 'en-gb', 'pt-br']) {
+      assert.ok(POPULAR_LOCALE_CODES.includes(reqCode), `Falta ${reqCode} en POPULAR_LOCALE_CODES`);
+    }
+    assert.equal(getLocaleConfig('es-ni').iso, 'ni');
   });
 });

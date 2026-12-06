@@ -354,6 +354,70 @@ export async function deleteProductFromDB(id, poolOverride = null) {
   return res.rows[0] || null;
 }
 
+export async function getActiveProductsRawFromDB(limit = 500, poolOverride = null) {
+  const p = poolOverride || getPool();
+  if (!p) return [];
+
+  await ensureProductsSchema(p);
+  const res = await p.query(
+    `SELECT id, product_id, origin_price, discount_price, discount, currency, tracking_url, image_url, source_origin
+     FROM public.cuponestech_products
+     WHERE is_active = true
+     ORDER BY updated_at ASC
+     LIMIT $1`,
+    [Math.min(Math.max(Number(limit) || 500, 1), 1000)]
+  );
+  return res.rows;
+}
+
+export async function updateProductPricingInDB(
+  { id, originPrice, discountPrice, discount, currency, trackingUrl = '', imageUrl = '' },
+  poolOverride = null
+) {
+  const p = poolOverride || getPool();
+  if (!p) throw new Error('DATABASE_URL no configurada');
+
+  await ensureProductsSchema(p);
+  const res = await p.query(
+    `UPDATE public.cuponestech_products
+     SET origin_price = $2,
+         discount_price = $3,
+         discount = $4,
+         currency = $5,
+         tracking_url = COALESCE(NULLIF($6, ''), tracking_url),
+         image_url = COALESCE(NULLIF($7, ''), image_url),
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING id`,
+    [
+      String(id),
+      originPrice || '',
+      discountPrice || '',
+      discount || '',
+      currency || 'USD',
+      trackingUrl || '',
+      imageUrl || ''
+    ]
+  );
+  return res.rows[0] || null;
+}
+
+export async function deactivateProductsByIdsInDB(ids = [], poolOverride = null) {
+  if (!Array.isArray(ids) || !ids.length) return [];
+  const p = poolOverride || getPool();
+  if (!p) throw new Error('DATABASE_URL no configurada');
+
+  await ensureProductsSchema(p);
+  const res = await p.query(
+    `UPDATE public.cuponestech_products
+     SET is_active = false, updated_at = NOW()
+     WHERE id = ANY($1::text[])
+     RETURNING id`,
+    [ids.map(String)]
+  );
+  return res.rows.map((r) => r.id);
+}
+
 export async function getCustomCategoriesFromDB(poolOverride = null) {
   const p = poolOverride || getPool();
   if (!p) return [];

@@ -115,6 +115,7 @@ export default function AdminDashboard() {
   // --- Sincronización manual de cupones (Admitad -> PostgreSQL) ---
   const [syncingCoupons, setSyncingCoupons] = useState(false);
   const [syncCouponsResult, setSyncCouponsResult] = useState(null);
+  const [refreshingProducts, setRefreshingProducts] = useState(false);
 
   // --- Estado de cupones verificados (flujo existente) ---
   const [form, setForm] = useState(EMPTY_COUPON);
@@ -478,14 +479,54 @@ export default function AdminDashboard() {
       }
       const adm = data.results?.admitad || {};
       const saved = data.results?.savedToDb ?? data.results?.syncedCoupons?.length ?? 0;
+      const pr = data.results?.productsRefresh;
+      const prSummary = pr?.status === 'CONNECTED'
+        ? ` | Precios revisados: ${pr.checked} (${pr.priceChanged} cambios, ${pr.deactivated} sin stock)`
+        : '';
       setSyncCouponsResult({
         type: 'success',
-        message: `Sincronización completada (${adm.source || 'Admitad'}): ${adm.fetched ?? 0} leídos · ${adm.cartValid ?? adm.valid ?? 0} cupones con código · ${saved} guardados en BD.`
+        message: `Sincronización completada (${adm.source || 'Admitad'}): ${adm.fetched ?? 0} leídos · ${adm.cartValid ?? adm.valid ?? 0} cupones con código · ${saved} guardados en BD${prSummary}.`
       });
     } catch {
       setSyncCouponsResult({ type: 'error', message: 'Error de red al conectar con /api/sync-coupons.' });
     } finally {
       setSyncingCoupons(false);
+    }
+  };
+
+  const handleRefreshProductPrices = async () => {
+    setRefreshingProducts(true);
+    setSaveNotice(null);
+    try {
+      const res = await fetch('/api/sync-coupons?mode=products', {
+        method: 'POST',
+        headers: buildAuthHeaders()
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        const msg = res.status === 401
+          ? 'No autorizado (HTTP 401): ingresa tu Admin Secret en la barra superior.'
+          : (data?.error || `Error sincronizando precios (HTTP ${res.status}).`);
+        setSaveNotice({ type: 'error', message: msg });
+        return;
+      }
+      const pr = data.results?.productsRefresh;
+      if (!pr || pr.status !== 'CONNECTED') {
+        setSaveNotice({
+          type: 'error',
+          message: pr?.message || 'No se pudo ejecutar el refresco de precios (verifica ALI_APP_KEY, ALI_APP_SECRET y DATABASE_URL).'
+        });
+        return;
+      }
+      setSaveNotice({
+        type: 'success',
+        message: `Precios y stock actualizados: ${pr.checked} revisados · ${pr.priceChanged} con cambio de precio/descuento · ${pr.deactivated} desactivados por falta de disponibilidad.`
+      });
+      await loadCatalogState();
+    } catch {
+      setSaveNotice({ type: 'error', message: 'Error de red al sincronizar precios y stock.' });
+    } finally {
+      setRefreshingProducts(false);
     }
   };
 
@@ -1040,18 +1081,29 @@ export default function AdminDashboard() {
 
           {/* Lista de productos manuales publicados */}
           <section className="rounded-2xl border border-[#DED4C6] bg-white p-5 shadow-sm space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-extrabold">
                 Productos manuales publicados ({publishedProducts.length})
               </h2>
-              <button
-                type="button"
-                onClick={loadCatalogState}
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#574B40] hover:text-[#B85332]"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loadingProducts ? 'animate-spin' : ''}`} />
-                <span>Actualizar</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleRefreshProductPrices}
+                  disabled={refreshingProducts}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#B85332]/40 bg-[#B85332]/10 px-3 py-1.5 text-xs font-bold text-[#B85332] hover:bg-[#B85332]/20 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshingProducts ? 'animate-spin' : ''}`} />
+                  <span>{refreshingProducts ? 'Verificando precios...' : 'Sincronizar precios y stock'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={loadCatalogState}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#574B40] hover:text-[#B85332]"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingProducts ? 'animate-spin' : ''}`} />
+                  <span>Actualizar</span>
+                </button>
+              </div>
             </div>
 
             {publishedProducts.length === 0 ? (

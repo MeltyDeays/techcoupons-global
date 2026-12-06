@@ -292,6 +292,17 @@ export const LOCALE_MAP = Object.fromEntries([
 ]);
 export const DEFAULT_LOCALE = 'en-us';
 
+export const POPULAR_LOCALE_CODES = [
+  'en-us', 'es-us', 'es-mx', 'en-ca',
+  'es-es', 'en-gb', 'fr-fr', 'de-de', 'it-it', 'pt-pt', 'pl-pl', 'nl-nl',
+  'pt-br', 'es-co', 'es-cl', 'es-pe', 'es-ar',
+  'en-au'
+];
+
+export const POPULAR_LOCALES = POPULAR_LOCALE_CODES
+  .map((code) => LOCALE_MAP[code])
+  .filter(Boolean);
+
 export function getLocaleConfig(code) {
   const normalized = (code || DEFAULT_LOCALE).toLowerCase();
   const resolved = LEGACY_LOCALE_ALIASES[normalized] || normalized;

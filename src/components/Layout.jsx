@@ -1,6 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { LOCALES, getLocaleConfig, formatLocalPrice, CATEGORY_SLUGS } from '../config/locales.js';
+import {
+  LOCALES,
+  POPULAR_LOCALES,
+  POPULAR_LOCALE_CODES,
+  getLocaleConfig,
+  formatLocalPrice,
+  CATEGORY_SLUGS
+} from '../config/locales.js';
 import { AFFILIATE_CONFIG } from '../config/affiliateConfig.js';
 import {
   getSectionText,
@@ -87,18 +94,25 @@ export default function Layout({
     handleScrollTopClick();
   };
 
-  const filteredLocales = LOCALES.filter((loc) => {
-    if (!countrySearch.trim()) return true;
-    const q = countrySearch.toLowerCase();
-    const localizedName = getLocalizedCountryName(loc, localeConfig.lang).toLowerCase();
-    return (
-      localizedName.includes(q) ||
-      loc.countryName.toLowerCase().includes(q) ||
-      loc.languageName.toLowerCase().includes(q) ||
-      loc.code.toLowerCase().includes(q) ||
-      loc.currencyCode.toLowerCase().includes(q)
-    );
-  });
+  const popularSet = new Set(POPULAR_LOCALE_CODES);
+  const visiblePopularLocales = popularSet.has(localeConfig.code)
+    ? POPULAR_LOCALES
+    : [localeConfig, ...POPULAR_LOCALES];
+  const otherLocales = LOCALES.filter((loc) => !popularSet.has(loc.code));
+
+  const filteredLocales = !countrySearch.trim()
+    ? visiblePopularLocales
+    : LOCALES.filter((loc) => {
+        const q = countrySearch.toLowerCase();
+        const localizedName = getLocalizedCountryName(loc, localeConfig.lang).toLowerCase();
+        return (
+          localizedName.includes(q) ||
+          loc.countryName.toLowerCase().includes(q) ||
+          loc.languageName.toLowerCase().includes(q) ||
+          loc.code.toLowerCase().includes(q) ||
+          loc.currencyCode.toLowerCase().includes(q)
+        );
+      });
 
   const ex20 = formatLocalPrice(20, localeConfig);
   const ex15 = formatLocalPrice(15, localeConfig);
@@ -229,6 +243,15 @@ export default function Layout({
                         className={`w-full rounded-xl border border-[#D8C8B4] bg-[#F6F2EA] ${localeConfig.rtl ? 'pr-8 pl-3' : 'pl-8 pr-3'} py-2 text-xs text-[#1F1B18] placeholder-[#8C7D70] focus:border-[#B85332] focus:outline-none`}
                       />
                     </div>
+                    <p className="mt-1.5 px-1 text-[10px] font-semibold text-[#7A6B5E]">
+                      {countrySearch.trim()
+                        ? (localeConfig.lang === 'es'
+                            ? `${filteredLocales.length} de ${LOCALES.length} países y casilleros`
+                            : `${filteredLocales.length} of ${LOCALES.length} countries & lockers`)
+                        : (localeConfig.lang === 'es'
+                            ? `Países populares · Escribe para buscar entre los ${LOCALES.length} países`
+                            : `Top markets · Type to search all ${LOCALES.length} countries`)}
+                    </p>
                   </div>
 
                   <div className={`max-h-[60vh] sm:max-h-80 overflow-y-auto grid grid-cols-1 gap-1 ${localeConfig.rtl ? 'pl-1' : 'pr-1'}`}>
@@ -447,13 +470,13 @@ export default function Layout({
             </div>
           )}
 
-          {/* Global Regions Directory */}
-          <div className="rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-4 sm:p-5 shadow-sm">
-            <h3 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-[#574B40]">
-              {activeCountryDisplay} • {ui.regionsCountLabel(LOCALES.length)}
+          {/* Popular Regions Directory */}
+          <div className="rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-4 sm:p-5 shadow-sm space-y-3">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#574B40]">
+              {activeCountryDisplay} • {localeConfig.lang === 'es' ? `Mercados populares (${visiblePopularLocales.length})` : `Top markets (${visiblePopularLocales.length})`}
             </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-1.5 text-xs max-h-72 overflow-y-auto pr-1">
-              {LOCALES.map((loc) => (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-1.5 text-xs">
+              {visiblePopularLocales.map((loc) => (
                 <Link
                   key={loc.code}
                   to={translatePathToLocale(location.pathname, loc)}
@@ -469,6 +492,21 @@ export default function Layout({
                 </Link>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                handleScrollTopClick();
+                setRegionModalOpen(true);
+              }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#D8C8B4] bg-[#F6F2EA] px-3 py-2 text-[11px] font-bold text-[#574B40] hover:border-[#B85332] hover:text-[#1F1B18] transition"
+            >
+              <Search className="h-3.5 w-3.5 text-[#B85332]" />
+              <span>
+                {localeConfig.lang === 'es'
+                  ? `Buscar otro país (${LOCALES.length} disponibles)...`
+                  : `Search another country (${LOCALES.length} available)...`}
+              </span>
+            </button>
           </div>
         </aside>
       </div>
@@ -665,10 +703,12 @@ export default function Layout({
 
             <div className="border-t border-[#E5DAC9] pt-3">
               <h4 className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-[#3D6352]">
-                {ui.regionsCountLabel ? ui.regionsCountLabel(LOCALES.length) : `${LOCALES.length} Regions`}
+                {localeConfig.lang === 'es'
+                  ? `Mercados populares (${visiblePopularLocales.length})`
+                  : `Top markets (${visiblePopularLocales.length})`}
               </h4>
               <div className="flex flex-wrap gap-1.5">
-                {LOCALES.map((loc) => {
+                {visiblePopularLocales.map((loc) => {
                   const isCurrent = loc.code === localeConfig.code;
                   return (
                     <Link
@@ -686,6 +726,27 @@ export default function Layout({
                   );
                 })}
               </div>
+              {otherLocales.length > 0 && (
+                <details className="mt-2.5">
+                  <summary className="cursor-pointer text-[11px] font-bold text-[#574B40] hover:text-[#B85332] select-none">
+                    {localeConfig.lang === 'es'
+                      ? `Ver los ${LOCALES.length} países y regiones (+${otherLocales.length})`
+                      : `View all ${LOCALES.length} countries & regions (+${otherLocales.length})`}
+                  </summary>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {otherLocales.map((loc) => (
+                      <Link
+                        key={loc.code}
+                        to={`/${loc.code}`}
+                        onClick={handleScrollTopClick}
+                        className="rounded-lg border border-[#E5DAC9] bg-[#F6F2EA] px-2 py-0.5 text-[11px] font-semibold text-[#574B40] hover:border-[#B85332] hover:text-[#1F1B18] transition"
+                      >
+                        {getLocalizedCountryName(loc, localeConfig.lang)} ({loc.currencyCode})
+                      </Link>
+                    ))}
+                  </div>
+                </details>
+              )}
             </div>
           </div>
         </div>

@@ -340,6 +340,45 @@ export async function searchAliExpressProducts({
 }
 
 /**
+ * Consulta detalles actualizados (precio, descuento, enlace, disponibilidad) de hasta 40 product_ids en un lote.
+ */
+export async function fetchAliExpressProductDetailsBatch({
+  productIds,
+  targetCurrency = 'USD',
+  targetLanguage = 'ES',
+  country = 'US',
+  appKey,
+  appSecret,
+  trackingId = 'default'
+}) {
+  const ids = (Array.isArray(productIds) ? productIds : [])
+    .map((id) => String(id || '').trim())
+    .filter((id) => /^\d{6,}$/.test(id));
+  if (!ids.length) return { ok: true, products: [] };
+
+  const params = {
+    product_ids: ids.join(','),
+    target_currency: String(targetCurrency || 'USD').toUpperCase(),
+    target_language: String(targetLanguage || 'ES').toUpperCase(),
+    ...(country && String(country).toUpperCase() !== 'GLOBAL'
+      ? { country: String(country).toUpperCase() }
+      : {})
+  };
+
+  const data = await callAliExpressOpenPlatform(
+    'aliexpress.affiliate.productdetail.get',
+    params,
+    { appKey, appSecret, trackingId }
+  );
+
+  const resp = data?.aliexpress_affiliate_productdetail_get_response?.resp_result;
+  const ok = Number(resp?.resp_code) === 200;
+  const rawList = resp?.result?.products?.product || [];
+  const products = Array.isArray(rawList) ? rawList : [rawList].filter(Boolean);
+  return { ok, respCode: resp?.resp_code, respMsg: resp?.resp_msg, products };
+}
+
+/**
  * Clasifica un producto de AliExpress API dentro de las 11 categorías canónicas del sitio.
  */
 export function classifyAliExpressCategory(product) {

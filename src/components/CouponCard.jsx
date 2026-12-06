@@ -145,7 +145,7 @@ export default function CouponCard({ coupon, localeConfig }) {
   return (
     <>
       <article
-        className={`group relative flex w-full max-w-full min-w-0 overflow-hidden flex-col justify-between rounded-2xl font-sans transition-all duration-200 hover:-translate-y-0.5 p-4 sm:p-5 ${
+        className={`group relative flex w-full max-w-full min-w-0 overflow-hidden flex-col justify-between rounded-xl font-sans transition-all duration-200 hover:-translate-y-0.5 p-3.5 sm:p-4 ${
           isNewUser
             ? 'border-2 border-[#E0A838] bg-gradient-to-b from-[#FFFDF7] to-[#FCF9F4] shadow-[0_4px_20px_-6px_rgba(217,119,6,0.14)] hover:border-[#D97706] hover:shadow-[0_12px_26px_-8px_rgba(217,119,6,0.22)] border-l-4 border-l-[#D97706]'
             : 'border border-[#DED4C6] bg-[#FCF9F4] shadow-[0_4px_20px_-6px_rgba(31,27,24,0.06)] hover:border-[#3D6352]/60 hover:shadow-[0_12px_26px_-8px_rgba(61,99,82,0.14)] border-l-4 border-l-[#3D6352]'
@@ -154,35 +154,35 @@ export default function CouponCard({ coupon, localeConfig }) {
         <div className="min-w-0">
           {/* Prominent Eligibility Banner: New Accounts vs All Users */}
           {isNewUser ? (
-            <div className="mb-2.5 flex items-center justify-between gap-1.5 rounded-lg bg-gradient-to-r from-[#FEF3C7] via-[#FDE68A]/70 to-[#FEF3C7] border border-[#F59E0B]/50 px-2.5 py-1 text-[11px] font-black text-[#92400E] shadow-2xs">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Sparkles className="h-3.5 w-3.5 text-[#D97706] shrink-0" />
+            <div className="mb-2 flex items-center justify-between gap-1.5 rounded-lg bg-gradient-to-r from-[#FEF3C7] via-[#FDE68A]/70 to-[#FEF3C7] border border-[#F59E0B]/50 px-2 py-0.5 text-[10px] font-black text-[#92400E] shadow-2xs">
+              <div className="flex items-center gap-1 min-w-0">
+                <Sparkles className="h-3 w-3 text-[#D97706] shrink-0" />
                 <span className="uppercase tracking-wider truncate">
                   {isEs ? '🌟 Solo Nuevos Usuarios (1ª Compra)' : '🌟 New Accounts Only (First Order)'}
                 </span>
               </div>
-              <span className="text-[10px] font-extrabold uppercase rounded bg-[#F59E0B]/25 text-[#78350F] px-1.5 py-0.5 shrink-0 border border-[#F59E0B]/30">
+              <span className="text-[9px] font-extrabold uppercase rounded bg-[#F59E0B]/25 text-[#78350F] px-1.5 py-0.5 shrink-0 border border-[#F59E0B]/30">
                 {isEs ? 'Cuenta Nueva' : 'New User'}
               </span>
             </div>
           ) : (
-            <div className="mb-2.5 flex items-center justify-between gap-1.5 rounded-lg bg-[#3D6352]/10 border border-[#3D6352]/25 px-2.5 py-1 text-[11px] font-bold text-[#2A573F]">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Users className="h-3.5 w-3.5 text-[#2A573F] shrink-0" />
+            <div className="mb-2 flex items-center justify-between gap-1.5 rounded-lg bg-[#3D6352]/10 border border-[#3D6352]/25 px-2 py-0.5 text-[10px] font-bold text-[#2A573F]">
+              <div className="flex items-center gap-1 min-w-0">
+                <Users className="h-3 w-3 text-[#2A573F] shrink-0" />
                 <span className="uppercase tracking-wider truncate">
                   {isEs ? '👥 Válido para Todos los Usuarios' : '👥 Valid for All Shoppers'}
                 </span>
               </div>
-              <span className="text-[10px] font-bold rounded bg-[#3D6352]/15 text-[#1F4431] px-1.5 py-0.5 shrink-0 border border-[#3D6352]/20">
+              <span className="text-[9px] font-bold rounded bg-[#3D6352]/15 text-[#1F4431] px-1.5 py-0.5 shrink-0 border border-[#3D6352]/20">
                 {isEs ? 'Sin Restricción' : 'All Accounts'}
               </span>
             </div>
           )}
 
           {/* Top bar: Localized Store Badge + Clean Category Pill */}
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-1.5">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
             <span
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider border ${
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider border ${
                 isTemu
                   ? 'bg-[#B85332]/12 text-[#9E4224] border-[#B85332]/30'
                   : 'bg-[#7A3B24]/12 text-[#6E331D] border-[#7A3B24]/30'
@@ -192,41 +192,41 @@ export default function CouponCard({ coupon, localeConfig }) {
             </span>
 
             {shortCatLabel && (
-            <span className="inline-flex min-w-0 max-w-full sm:max-w-[60%] items-center gap-1.5 rounded-lg bg-[#F0E9DF] border border-[#D8C8B4] px-2.5 py-1 text-[10px] sm:text-[11px] font-bold text-[#574B40] truncate">
-              <CategoryIcon className="h-3.5 w-3.5 text-[#B85332] shrink-0" />
+            <span className="inline-flex min-w-0 max-w-full sm:max-w-[60%] items-center gap-1 rounded-lg bg-[#F0E9DF] border border-[#D8C8B4] px-2 py-0.5 text-[10px] font-bold text-[#574B40] truncate">
+              <CategoryIcon className="h-3 w-3 text-[#B85332] shrink-0" />
               <span className="truncate">{shortCatLabel}</span>
             </span>
             )}
           </div>
 
           {/* Direct Checkout Usage Tag + Eligibility Badge */}
-          <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-md bg-[#3D6352]/12 px-2 py-0.5 text-[10px] font-bold text-[#3D6352] border border-[#3D6352]/25">
+          <div className="mb-2 flex flex-wrap items-center gap-1">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#3D6352]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#3D6352] border border-[#3D6352]/25">
               <ShoppingCart className="h-3 w-3 shrink-0" />
               <span className="break-words">{ui.checkoutBadge}</span>
             </span>
             {coupon.eligibilityText && (
-              <span className="inline-flex items-center rounded-md bg-[#B85332]/10 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#9E4224] border border-[#B85332]/25 break-words">
+              <span className="inline-flex items-center rounded-md bg-[#B85332]/10 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#9E4224] border border-[#B85332]/25 break-words">
                 {coupon.eligibilityText}
               </span>
             )}
           </div>
 
           {/* High-Readability Title */}
-          <h3 className="mb-2 text-base sm:text-lg font-extrabold leading-snug text-[#1F1B18] group-hover:text-[#B85332] transition-colors break-words">
+          <h3 className="mb-1.5 text-sm sm:text-[15px] font-extrabold leading-snug text-[#1F1B18] group-hover:text-[#B85332] transition-colors line-clamp-2 break-words">
             {coupon.title}
           </h3>
 
           {/* Requisitos reales del cupón */}
           {coupon.requirements?.length > 0 && (
-            <ul className="mb-3.5 space-y-1 rounded-xl bg-[#F3ECE2] px-3 py-2 border border-[#E5DAC9]">
+            <ul className="mb-2.5 space-y-0.5 rounded-lg bg-[#F3ECE2] px-2.5 py-1.5 border border-[#E5DAC9]">
               {coupon.requirements.map((r) => {
                 const isReqNewUser = /new accounts?|solo cuentas nuevas|primera compra|first order/i.test(r);
                 const isReqAllUsers = /todos los usuarios|all users|valid for all/i.test(r);
                 return (
                   <li
                     key={r}
-                    className={`flex items-start gap-1.5 text-[11px] leading-snug rounded px-1.5 py-0.5 break-words ${
+                    className={`flex items-start gap-1 text-[10px] leading-tight rounded px-1 py-0.5 break-words ${
                       isReqNewUser
                         ? 'font-bold text-[#92400E] bg-[#FEF3C7] border border-[#F59E0B]/35 shadow-2xs'
                         : isReqAllUsers
@@ -235,9 +235,9 @@ export default function CouponCard({ coupon, localeConfig }) {
                     }`}
                   >
                     {isReqNewUser ? (
-                      <Sparkles className="h-3.5 w-3.5 mt-0.5 shrink-0 text-[#D97706]" />
+                      <Sparkles className="h-3 w-3 mt-0.5 shrink-0 text-[#D97706]" />
                     ) : isReqAllUsers ? (
-                      <Users className="h-3.5 w-3.5 mt-0.5 shrink-0 text-[#2A573F]" />
+                      <Users className="h-3 w-3 mt-0.5 shrink-0 text-[#2A573F]" />
                     ) : (
                       <Check className="h-3 w-3 mt-0.5 shrink-0 text-[#3D6352]" />
                     )}
@@ -246,30 +246,30 @@ export default function CouponCard({ coupon, localeConfig }) {
                 );
               })}
               {coupon.appliesToText && (
-                <li className="text-[11px] font-semibold leading-snug text-[#9E4224] px-1.5 py-0.5 break-words">• {coupon.appliesToText}</li>
+                <li className="text-[10px] font-semibold leading-tight text-[#9E4224] px-1 py-0.5 break-words">• {coupon.appliesToText}</li>
               )}
             </ul>
           )}
 
           {/* Benefit Summary Box */}
-          <div className="mb-4 rounded-xl bg-[#F0E9DF] p-3 border border-[#DED4C6]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED4C6] pb-2 mb-2">
+          <div className="mb-2.5 rounded-xl bg-[#F0E9DF] p-2.5 border border-[#DED4C6]">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#DED4C6] pb-1.5 mb-1.5">
               <div className="min-w-0">
-                <span className="text-[10px] uppercase tracking-wider font-bold text-[#6E6055] block">
+                <span className="text-[9px] uppercase tracking-wider font-bold text-[#6E6055] block">
                   {ui.directDiscount}
                 </span>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-display text-xl sm:text-2xl font-bold text-[#B85332]">
+                  <span className="font-display text-lg sm:text-xl font-bold text-[#B85332]">
                     {coupon.discountLabel}
                   </span>
                   {isNewUser ? (
-                    <span className="inline-flex items-center gap-1 rounded bg-[#FEF3C7] border border-[#F59E0B]/40 px-1.5 py-0.5 text-[10px] font-black text-[#92400E]">
-                      <Sparkles className="h-3 w-3 text-[#D97706]" />
+                    <span className="inline-flex items-center gap-1 rounded bg-[#FEF3C7] border border-[#F59E0B]/40 px-1.5 py-0.5 text-[9px] font-black text-[#92400E]">
+                      <Sparkles className="h-2.5 w-2.5 text-[#D97706]" />
                       {isEs ? 'Bienvenida' : 'Welcome'}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded bg-[#3D6352]/12 border border-[#3D6352]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#2A573F]">
-                      <Users className="h-3 w-3 text-[#2A573F]" />
+                    <span className="inline-flex items-center gap-1 rounded bg-[#3D6352]/12 border border-[#3D6352]/25 px-1.5 py-0.5 text-[9px] font-bold text-[#2A573F]">
+                      <Users className="h-2.5 w-2.5 text-[#2A573F]" />
                       {isEs ? 'Universal' : 'Universal'}
                     </span>
                   )}
@@ -277,10 +277,10 @@ export default function CouponCard({ coupon, localeConfig }) {
               </div>
 
               <div className="text-right">
-                <span className="text-[10px] font-bold text-[#6E6055] block">
+                <span className="text-[9px] font-bold text-[#6E6055] block">
                   {ui.minSpendLabel}:
                 </span>
-                <span className="font-mono text-xs sm:text-sm font-extrabold text-[#1F1B18]">
+                <span className="font-mono text-xs font-extrabold text-[#1F1B18]">
                   {coupon.minSpendLabel}
                 </span>
               </div>
@@ -288,7 +288,7 @@ export default function CouponCard({ coupon, localeConfig }) {
 
             <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-medium text-[#6E6055]">
               <span className="inline-flex items-center gap-1 font-bold text-[#3D6352]">
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                <ShieldCheck className="h-3 w-3 shrink-0" />
                 {coupon.verifiedLabel || dict.verifiedBadge}
               </span>
               <span>{expirationBadge}</span>
@@ -297,18 +297,18 @@ export default function CouponCard({ coupon, localeConfig }) {
         </div>
 
         {/* Code Box & Action Button */}
-        <div className="mt-1 flex flex-col gap-2 min-w-0">
+        <div className="mt-0.5 flex flex-col gap-1.5 min-w-0">
           <div
             onClick={handleRevealAndCopy}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => e.key === 'Enter' && handleRevealAndCopy()}
-            className="flex flex-wrap cursor-pointer items-center justify-between gap-1.5 rounded-xl border-2 border-dashed border-[#C7B6A2] bg-[#F6F2EA] hover:border-[#B85332] px-3 py-2 transition min-w-0"
+            className="flex flex-wrap cursor-pointer items-center justify-between gap-1.5 rounded-xl border-2 border-dashed border-[#C7B6A2] bg-[#F6F2EA] hover:border-[#B85332] px-2.5 py-1.5 transition min-w-0"
           >
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6E6055] shrink-0">
               {ui.promoCodeLabel}
             </span>
-            <code className="font-mono text-sm sm:text-base font-extrabold tracking-wider text-[#B85332] select-all break-all">
+            <code className="font-mono text-sm font-extrabold tracking-wider text-[#B85332] select-all break-all">
               {revealed ? coupon.code : maskedCode}
             </code>
           </div>
@@ -342,7 +342,7 @@ export default function CouponCard({ coupon, localeConfig }) {
           <button
             type="button"
             onClick={handleRevealAndCopy}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#B85332] px-4 py-2.5 text-xs sm:text-sm font-bold text-[#FCF9F4] shadow-sm transition active:scale-[0.99] hover:bg-[#9E4224]"
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#B85332] px-3 py-2 text-xs font-bold text-[#FCF9F4] shadow-sm transition active:scale-[0.99] hover:bg-[#9E4224]"
           >
             {copied ? (
               <>

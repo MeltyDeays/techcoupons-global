@@ -298,7 +298,7 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:gap-5 sm:grid-cols-2 w-full">
+        <div className={`grid grid-cols-1 gap-3.5 sm:grid-cols-2 ${isTemuOnly ? 'xl:grid-cols-3' : 'lg:grid-cols-3'} w-full`}>
           {filteredCoupons.map((coupon) => (
             <CouponCard key={coupon.id} coupon={coupon} localeConfig={localeConfig} />
           ))}

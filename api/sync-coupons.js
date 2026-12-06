@@ -14,6 +14,7 @@ import { upsertCouponToDB } from '../src/data/dbClient.js';
 import { LOCALES, BASE_DOMAIN } from '../src/config/locales.js';
 import { submitIndexNow } from '../src/utils/indexnow.js';
 import { isAuthorizedWithAdminSecret, applyValidatedCorsHeaders } from './_adminAuth.js';
+import { refreshActiveProductsInDB } from '../src/data/productRefresh.js';
 
 export default async function handler(req, res) {
   if (typeof res.setHeader === 'function') {
@@ -37,8 +38,12 @@ export default async function handler(req, res) {
     return res.status(401).json({ ok: false, error: 'Unauthorized cron trigger' });
   }
 
+  const mode = String(req.query?.mode || 'all').toLowerCase();
+  const isProductsOnly = mode === 'products';
+
   const results = {
     timestamp: new Date().toISOString(),
+    mode,
     admitad: { status: 'STANDBY', fetched: 0, valid: 0 },
     aliexpress: { status: 'STANDBY', fetched: 0, valid: 0 },
     syncedCoupons: []
@@ -53,7 +58,7 @@ export default async function handler(req, res) {
 
   let admitadSynced = false;
 
-  if (admitadToken || (admitadClientId && admitadClientSecret)) {
+  if (!isProductsOnly && (admitadToken || (admitadClientId && admitadClientSecret))) {
     try {
       const rawCoupons = await fetchAdmitadActiveCoupons({
         token: admitadToken,
@@ -83,7 +88,7 @@ export default async function handler(req, res) {
     }
   }
 
-  if (!admitadSynced && admitadXmlUrl) {
+  if (!isProductsOnly && !admitadSynced && admitadXmlUrl) {
     try {
       const resp = await fetch(admitadXmlUrl);
       if (resp.ok) {
@@ -117,37 +122,51 @@ export default async function handler(req, res) {
   const aliTrackingId = process.env.ALI_TRACKING_ID;
 
   if (aliAppKey && aliAppSecret) {
-    try {
-      const { deals, rawCouponItems } = await fetchAliExpressMultiCountryDeals({
-        appKey: aliAppKey,
-        appSecret: aliAppSecret,
-        trackingId: aliTrackingId || 'default',
-        globalPages: 1,
-        regionalPages: 1,
-        pageSize: 40,
-        maxPerGlobalFeed: 20,
-        maxPerRegionalFeed: 15,
-        concurrency: 6
-      });
+    if (!isProductsOnly) {
+      try {
+        const { deals, rawCouponItems } = await fetchAliExpressMultiCountryDeals({
+          appKey: aliAppKey,
+          appSecret: aliAppSecret,
+          trackingId: aliTrackingId || 'default',
+          globalPages: 1,
+          regionalPages: 1,
+          pageSize: 40,
+          maxPerGlobalFeed: 20,
+          maxPerRegionalFeed: 15,
+          concurrency: 6
+        });
 
-      const { valid, invalid } = parseAndValidateFeed(rawCouponItems, 'aliexpress');
-      // Cupones vinculados a un producto específico permanecen en el catálogo de deals, no en cuponestech_coupons
-      results.aliexpress = {
-        status: 'CONNECTED',
-        fetched: deals.length,
-        productCoupons: valid.length,
-        rejected: invalid.length,
-        scope: 'product-catalog-only'
-      };
-    } catch (err) {
-      results.aliexpress = { status: 'ERROR', message: err.message };
+        const { valid, invalid } = parseAndValidateFeed(rawCouponItems, 'aliexpress');
+        // Cupones vinculados a un producto específico permanecen en el catálogo de deals, no en cuponestech_coupons
+        results.aliexpress = {
+          status: 'CONNECTED',
+          fetched: deals.length,
+          productCoupons: valid.length,
+          rejected: invalid.length,
+          scope: 'product-catalog-only'
+        };
+      } catch (err) {
+        results.aliexpress = { status: 'ERROR', message: err.message };
+      }
+    }
+
+    if (process.env.DATABASE_URL) {
+      try {
+        results.productsRefresh = await refreshActiveProductsInDB({
+          appKey: aliAppKey,
+          appSecret: aliAppSecret,
+          trackingId: aliTrackingId || 'default'
+        });
+      } catch (err) {
+        results.productsRefresh = { status: 'ERROR', message: err.message };
+      }
     }
   } else if (aliAppKey && !aliAppSecret) {
     results.aliexpress = { status: 'MISSING_SECRET', message: 'Falta ALI_APP_SECRET para firmar requests con HMAC-SHA256' };
   }
 
   // 4. Persistencia en Base de Datos Temporal (Supabase / PostgreSQL)
-  if (process.env.DATABASE_URL && results.syncedCoupons.length > 0) {
+  if (!isProductsOnly && process.env.DATABASE_URL && results.syncedCoupons.length > 0) {
     let savedToDb = 0;
     for (const c of results.syncedCoupons) {
       try {
@@ -160,7 +179,10 @@ export default async function handler(req, res) {
     results.savedToDb = savedToDb;
   }
 
-  const isConfigured = results.admitad.status === 'CONNECTED' || results.aliexpress.status === 'CONNECTED';
+  const isConfigured =
+    results.admitad.status === 'CONNECTED' ||
+    results.aliexpress.status === 'CONNECTED' ||
+    results.productsRefresh?.status === 'CONNECTED';
 
   const indexNowUrls = [
     `${BASE_DOMAIN}/`,

@@ -16,12 +16,30 @@ import {
   Puzzle,
   Bike,
   PawPrint,
-  Baby
+  Baby,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import ALL_DEALS from '../data/aliexpress_catalog_deals.json';
 import { getSectionText } from '../data/multilingualSections.js';
 import { mergeCatalogDeals, collectCatalogCategories } from '../utils/manualCatalog.js';
 import { copyTextSafe } from '../utils/clipboard.js';
+
+const PAGE_SIZE = 20;
+
+function buildPaginationItems(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages = [1];
+  if (currentPage > 3) pages.push('...');
+  const start = Math.max(2, currentPage - 1);
+  const end = Math.min(totalPages - 1, currentPage + 1);
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (currentPage < totalPages - 2) pages.push('...');
+  pages.push(totalPages);
+  return pages;
+}
 
 const SITE_CATEGORY_ICONS = {
   'moda-ropa': Shirt,
@@ -47,7 +65,7 @@ export default function HotDealsGrid({
   compactGrid = false
 }) {
   const [activeCategory, setActiveCategory] = useState(categoryFilter || 'all');
-  const [visibleCount, setVisibleCount] = useState(20);
+  const [currentPage, setCurrentPage] = useState(1);
   const [copiedLinkId, setCopiedLinkId] = useState(null);
   const [manualProducts, setManualProducts] = useState([]);
   const [customCategories, setCustomCategories] = useState([]);
@@ -55,12 +73,12 @@ export default function HotDealsGrid({
   // Sincroniza la categoría activa con el filtro de categoría global de la URL
   useEffect(() => {
     setActiveCategory(categoryFilter || 'all');
-    setVisibleCount(20);
+    setCurrentPage(1);
   }, [categoryFilter]);
 
   useEffect(() => {
-    setVisibleCount(20);
-  }, [searchQuery]);
+    setCurrentPage(1);
+  }, [searchQuery, localeConfig.code]);
 
   // Carga productos manuales SiteStripe y categorías personalizadas desde PostgreSQL
   useEffect(() => {
@@ -128,7 +146,11 @@ export default function HotDealsGrid({
     );
   }, [activeCategory, countryDeals, searchQuery]);
 
-  const displayedDeals = filteredDeals.slice(0, visibleCount);
+  const totalPages = Math.max(1, Math.ceil(filteredDeals.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * PAGE_SIZE;
+  const displayedDeals = filteredDeals.slice(startIndex, startIndex + PAGE_SIZE);
+  const paginationItems = buildPaginationItems(safePage, totalPages);
 
   // Categorías canónicas + categorías personalizadas presentes en BD/productos
   const catalogCategories = useMemo(
@@ -158,7 +180,15 @@ export default function HotDealsGrid({
 
   const handleCategoryClick = (catSlug) => {
     setActiveCategory(catSlug);
-    setVisibleCount(20);
+    setCurrentPage(1);
+  };
+
+  const handlePageChange = (nextPage) => {
+    const clamped = Math.min(Math.max(1, nextPage), totalPages);
+    setCurrentPage(clamped);
+    if (typeof document !== 'undefined') {
+      document.getElementById('catalogo-ofertas')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   // Si el usuario está en Temu, no mostrar productos de AliExpress (evaluado después de todos los hooks)
@@ -457,25 +487,60 @@ export default function HotDealsGrid({
         </div>
       )}
 
-      {/* Botón de cargar más */}
-      {visibleCount < filteredDeals.length && (
-        <div className="mt-6 sm:mt-8 flex flex-col items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setVisibleCount((prev) => Math.min(prev + 20, filteredDeals.length))}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#1F1B18] px-6 py-3 text-xs sm:text-sm font-extrabold text-[#FCF9F4] hover:bg-[#38312B] transition shadow-md"
-          >
-            <Sparkles className="h-4 w-4 text-[#FFE000]" />
-            <span>
-              {isEs
-                ? `Cargar más productos (+${Math.min(20, filteredDeals.length - visibleCount)})`
-                : `Load more products (+${Math.min(20, filteredDeals.length - visibleCount)})`}
-            </span>
-          </button>
+      {/* Paginación numerada */}
+      {filteredDeals.length > 0 && (
+        <div className="mt-6 sm:mt-8 flex flex-col items-center gap-2.5">
+          {totalPages > 1 && (
+            <nav aria-label="Pagination" className="flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handlePageChange(safePage - 1)}
+                disabled={safePage <= 1}
+                aria-label={isEs ? 'Página anterior' : 'Previous page'}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#D8C8B4] bg-[#FCF9F4] px-3 py-1.5 text-xs font-bold text-[#1F1B18] hover:border-[#B85332] hover:text-[#B85332] disabled:opacity-40 disabled:pointer-events-none transition"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{isEs ? 'Anterior' : 'Prev'}</span>
+              </button>
+
+              {paginationItems.map((item, idx) =>
+                item === '...' ? (
+                  <span key={`ellipsis-${idx}`} className="px-2 py-1 text-xs font-bold text-[#8A7B70]">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => handlePageChange(item)}
+                    aria-current={item === safePage ? 'page' : undefined}
+                    className={`min-w-[2rem] rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition ${
+                      item === safePage
+                        ? 'border-[#B85332] bg-[#B85332] text-[#FCF9F4] shadow-xs'
+                        : 'border-[#D8C8B4] bg-[#FCF9F4] text-[#574B40] hover:border-[#B85332] hover:text-[#1F1B18]'
+                    }`}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
+
+              <button
+                type="button"
+                onClick={() => handlePageChange(safePage + 1)}
+                disabled={safePage >= totalPages}
+                aria-label={isEs ? 'Página siguiente' : 'Next page'}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#D8C8B4] bg-[#FCF9F4] px-3 py-1.5 text-xs font-bold text-[#1F1B18] hover:border-[#B85332] hover:text-[#B85332] disabled:opacity-40 disabled:pointer-events-none transition"
+              >
+                <span className="hidden sm:inline">{isEs ? 'Siguiente' : 'Next'}</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </nav>
+          )}
           <p className="text-xs text-[#6E6055]">
             {isEs
-              ? `Mostrando ${displayedDeals.length} de ${filteredDeals.length} productos en esta categoría`
-              : `Showing ${displayedDeals.length} of ${filteredDeals.length} products in this category`}
+              ? `Mostrando ${startIndex + 1}–${startIndex + displayedDeals.length} de ${filteredDeals.length} productos · Página ${safePage} de ${totalPages}`
+              : `Showing ${startIndex + 1}–${startIndex + displayedDeals.length} of ${filteredDeals.length} products · Page ${safePage} of ${totalPages}`}
           </p>
         </div>
       )}
