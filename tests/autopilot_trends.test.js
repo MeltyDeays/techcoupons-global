@@ -41,7 +41,7 @@ describe('Radar de Tendencias Automatizado (autopilot-trends.js)', () => {
     assert.deepEqual(parsed[1], { query: 'UGREEN Nexode 65W', category: 'tech-gadgets' });
   });
 
-  it('isHighQualityTrendCandidate exige >=20% descuento, >=30 ventas, >=$12 y rechaza fundas/repuestos', () => {
+  it('isHighQualityTrendCandidate exige >=0% descuento, >=10 ventas, >=$12 y rechaza fundas/repuestos', () => {
     const base = {
       product_id: '3256800001',
       product_main_image_url: 'https://img.test/1.jpg',
@@ -51,16 +51,16 @@ describe('Radar de Tendencias Automatizado (autopilot-trends.js)', () => {
     assert.equal(isHighQualityTrendCandidate({
       ...base,
       product_title: 'UGREEN Nexode 65W GaN Cargador Rápido',
-      target_sale_price: '24.99',
-      discount: '45%',
-      lastest_volume: 120
+      target_sale_price: '12.00',
+      discount: '0%',
+      lastest_volume: 10
     }), true);
 
     assert.equal(isHighQualityTrendCandidate({
       ...base,
       product_title: 'UGREEN Nexode 65W GaN Cargador',
-      target_sale_price: '24.99',
-      discount: '10%',
+      target_sale_price: '11.99',
+      discount: '45%',
       lastest_volume: 120
     }), false);
 
@@ -69,7 +69,7 @@ describe('Radar de Tendencias Automatizado (autopilot-trends.js)', () => {
       product_title: 'UGREEN Nexode 65W GaN Cargador',
       target_sale_price: '24.99',
       discount: '45%',
-      lastest_volume: 5
+      lastest_volume: 9
     }), false);
 
     assert.equal(isHighQualityTrendCandidate({

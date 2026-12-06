@@ -432,19 +432,7 @@ export async function pruneStaleAutoProductsInDB(
   if (!p) return { prunedNoDiscount: 0, prunedOverflow: 0, totalPruned: 0 };
 
   await ensureProductsSchema(p);
-  const days = Math.max(1, Number(staleDaysWithoutDiscount) || 14);
   const maxPerCat = Math.max(5, Number(maxPerCategory) || 35);
-
-  const noDiscRes = await p.query(
-    `UPDATE public.cuponestech_products
-     SET is_active = false, updated_at = NOW()
-     WHERE is_active = true
-       AND source_origin = ANY($1::text[])
-       AND COALESCE(NULLIF(discount, ''), '0%') = '0%'
-       AND created_at < NOW() - ($2::text || ' days')::interval
-     RETURNING id`,
-    [AUTO_PRODUCT_ORIGINS, String(days)]
-  );
 
   const overflowRes = await p.query(
     `WITH ranked AS (
@@ -467,7 +455,7 @@ export async function pruneStaleAutoProductsInDB(
     [AUTO_PRODUCT_ORIGINS, maxPerCat]
   );
 
-  const prunedNoDiscount = noDiscRes.rowCount || 0;
+  const prunedNoDiscount = 0;
   const prunedOverflow = overflowRes.rowCount || 0;
   return {
     prunedNoDiscount,

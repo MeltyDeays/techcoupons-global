@@ -146,7 +146,7 @@ function parseNumeric(val) {
 
 export function isHighQualityTrendCandidate(
   rawProduct,
-  { minDiscount = 20, minSales = 30, minPrice = 12 } = {}
+  { minDiscount = 0, minSales = 10, minPrice = 12 } = {}
 ) {
   if (!isValidCuratedProduct(rawProduct, { minPrice })) return false;
   const discPct = parseNumeric(rawProduct?.discount);
@@ -291,7 +291,7 @@ export async function runTrendRadar({
       if (r.status !== 'fulfilled') continue;
       const { cand, items } = r.value;
       const valid = items
-        .filter((p) => isHighQualityTrendCandidate(p, { minDiscount: 20, minSales: 30, minPrice: 12 }))
+        .filter((p) => isHighQualityTrendCandidate(p, { minDiscount: 0, minSales: 10, minPrice: 12 }))
         .sort((a, b) => scoreGamingProduct(b) - scoreGamingProduct(a));
 
       let keptForQuery = 0;
