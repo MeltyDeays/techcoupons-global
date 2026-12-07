@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getLocaleConfig, buildRouteSeoMeta, buildStructuredData, CATEGORY_SLUGS } from '../src/config/locales.js';
+import { LOCALES, getLocaleConfig, buildRouteSeoMeta, buildStructuredData, CATEGORY_SLUGS } from '../src/config/locales.js';
+import { getLocalizedCountryName } from '../src/data/multilingualSections.js';
 import { INDEXNOW_KEY, submitIndexNow } from '../src/utils/indexnow.js';
 
 describe('SEO Metadata, BreadcrumbList & IndexNow (locales.js / indexnow.js)', () => {
@@ -136,5 +137,88 @@ describe('SEO Metadata, BreadcrumbList & IndexNow (locales.js / indexnow.js)', (
     assert.equal(res.ok, true);
     assert.equal(res.skipped, true);
     assert.equal(res.submitted, 0);
+  });
+
+  it('Acota <title> <= 70 caracteres sin país duplicado e incluye AliExpress y ofertas en los 66 locales', () => {
+    assert.equal(LOCALES.length, 66);
+
+    const routesToCheck = [
+      { type: 'home', storeFilter: null, slug: null },
+      { type: 'temu', storeFilter: 'temu', slug: null },
+      { type: 'aliexpress', storeFilter: 'aliexpress', slug: null },
+      ...CATEGORY_SLUGS.map((slug) => ({ type: 'category', storeFilter: null, slug }))
+    ];
+
+    for (const loc of LOCALES) {
+      const displayCountry = getLocalizedCountryName(loc, loc.lang);
+      const compactCountry = String(displayCountry || loc.countryName || '')
+        .replace(/\s*\([^)]*\)\s*/g, '')
+        .trim();
+
+      for (const route of routesToCheck) {
+        const meta = buildRouteSeoMeta(loc, route);
+        assert.ok(meta.title.length > 10, `${loc.code} ${route.type} título demasiado corto`);
+        assert.ok(
+          meta.title.length <= 70,
+          `${loc.code} ${route.type} ${route.slug || ''} excede 70 chars (${meta.title.length}): ${meta.title}`
+        );
+
+        if (compactCountry.length >= 2) {
+          const firstIdx = meta.title.indexOf(compactCountry);
+          if (firstIdx !== -1) {
+            const secondIdx = meta.title.indexOf(compactCountry, firstIdx + compactCountry.length);
+            assert.equal(
+              secondIdx,
+              -1,
+              `${loc.code} ${route.type} repite el país "${compactCountry}" en título: ${meta.title}`
+            );
+          }
+        }
+
+        if (route.type !== 'temu') {
+          assert.match(meta.title, /AliExpress/i, `${loc.code} ${route.type} debe incluir AliExpress en <title>`);
+        } else {
+          assert.match(meta.title, /Temu/i, `${loc.code} temu debe incluir Temu en <title>`);
+        }
+
+        if (route.type === 'home') {
+          assert.ok(
+            /(cupon|cupón|código|codigo|ofertas|promos|deals|coupons|gutscheine|codici|sconto|优惠|クーポン|할인|купон|зниж|indirim|korting|kupon|rabatt|offers|promocj|kupóny|купоны|קופונ|كوبون|ส่วนลด|mã giảm)/i.test(meta.title),
+            `${loc.code} home debe incluir término de ofertas/cupones en <title>: ${meta.title}`
+          );
+        }
+      }
+    }
+  });
+
+  it('Cubre consultas GSC gaming/tech bajo $200 sin filtrar credit777/Temu en mercados sin Temu (es-ni)', () => {
+    const hk = getLocaleConfig('zh-hk');
+    const us = getLocaleConfig('en-us');
+    const ni = getLocaleConfig('es-ni');
+
+    const hkGaming = buildRouteSeoMeta(hk, { type: 'category', storeFilter: null, slug: 'perifericos-gaming' });
+    assert.match(hkGaming.description, /controller/i);
+    assert.match(hkGaming.description, /\$200/);
+    assert.match(hkGaming.keywords, /best pc game controller under \$200/i);
+
+    const usGaming = buildRouteSeoMeta(us, { type: 'category', storeFilter: null, slug: 'perifericos-gaming' });
+    assert.match(usGaming.description, /game controller|gamepad/i);
+    assert.match(usGaming.description, /\$200/);
+    assert.match(usGaming.keywords, /best pc game controller under \$200/i);
+
+    const usTech = buildRouteSeoMeta(us, { type: 'category', storeFilter: null, slug: 'tech-gadgets' });
+    assert.match(usTech.description, /\$200/);
+
+    const niHome = buildRouteSeoMeta(ni, { type: 'home', storeFilter: null, slug: null });
+    const niGaming = buildRouteSeoMeta(ni, { type: 'category', storeFilter: null, slug: 'perifericos-gaming' });
+    const niTech = buildRouteSeoMeta(ni, { type: 'category', storeFilter: null, slug: 'tech-gadgets' });
+
+    for (const meta of [niHome, niGaming, niTech]) {
+      assert.doesNotMatch(meta.title, /temu|credit777/i);
+      assert.doesNotMatch(meta.description, /temu|credit777/i);
+      assert.doesNotMatch(meta.keywords, /temu|credit777/i);
+    }
+    assert.match(niGaming.description, /\$200 USD/);
+    assert.match(niGaming.description, /mando|gamepad|periféricos/i);
   });
 });

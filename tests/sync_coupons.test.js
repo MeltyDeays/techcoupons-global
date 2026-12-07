@@ -1,16 +1,26 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import syncHandler from '../api/sync-coupons.js';
 import {
   signAliExpressRequest,
   classifyAliExpressCategory,
   parseAliExpressPromoCodeInfo,
   normalizeAliExpressApiProduct,
-  buildFeedCountrySchedule
+  buildFeedCountrySchedule,
+  getTemuIntegrationConfig,
+  fetchTemuAffiliateOffers
 } from '../src/data/affiliateClients.js';
+import { AFFILIATE_CONFIG } from '../src/config/affiliateConfig.js';
 import { parseAndValidateFeed } from '../scripts/ingest-coupons.js';
 import { mergeCatalogDeals } from '../scripts/sync-aliexpress-api.js';
 import { createAliExpressSearchHandler } from '../api/aliexpress-search.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
 
 describe('Radar Oficial Sincronizador (api/sync-coupons.js)', () => {
   it('SYNC-01: Responde en standby ordenado cuando no hay API keys configuradas', async () => {
@@ -234,5 +244,94 @@ describe('Radar Oficial Sincronizador (api/sync-coupons.js)', () => {
     assert.equal(r200.out.body.total, 1);
     assert.equal(r200.out.body.products[0].ProductId, '111');
     assert.equal(r200.out.body.products[0]['Promotion Url'], 'https://s.click.aliexpress.com/e/kb111');
+  });
+
+  it('SYNC-08: Temu inicia en STANDBY sin env vars y se activa vía Admitad o credenciales directas sin secretos en código', async () => {
+    const standbyCfg = getTemuIntegrationConfig({});
+    assert.equal(standbyCfg.status, 'STANDBY');
+    assert.equal(standbyCfg.configured, false);
+
+    const standbyRes = await fetchTemuAffiliateOffers({});
+    assert.equal(standbyRes.status, 'STANDBY');
+    assert.equal(standbyRes.configured, false);
+    assert.deepEqual(standbyRes.coupons, []);
+
+    const trackingOnlyCfg = getTemuIntegrationConfig({
+      TEMU_AFFILIATE_SOURCE: 'impact',
+      TEMU_BASE_TRACKING_URL: 'https://temu.example.test/track?id=pub1'
+    });
+    assert.equal(trackingOnlyCfg.status, 'TRACKING_ONLY');
+    assert.equal(trackingOnlyCfg.configured, true);
+    assert.equal(trackingOnlyCfg.source, 'impact');
+
+    const admitadEnv = {
+      ADMITAD_CLIENT_ID: 'mock_cid',
+      ADMITAD_CLIENT_SECRET: 'mock_csec',
+      ADMITAD_TEMU_CAMPAIGN_ID: '998877',
+      TEMU_BASE_TRACKING_URL: 'https://ad.admitad.com/g/mocktemu'
+    };
+    const admitadCfg = getTemuIntegrationConfig(admitadEnv);
+    assert.equal(admitadCfg.status, 'READY');
+    assert.equal(admitadCfg.configured, true);
+    assert.equal(admitadCfg.hasAdmitadCampaign, true);
+
+    const admitadOffers = await fetchTemuAffiliateOffers(admitadEnv, {
+      admitadCoupons: [
+        { id: 'c-ali', store: 'aliexpress', advcampaign_id: '111111', code: 'ALI5' },
+        { id: 'c-temu', store: 'temu', advcampaign_id: '998877', code: 'TEMU20' }
+      ]
+    });
+    assert.equal(admitadOffers.status, 'CONNECTED');
+    assert.equal(admitadOffers.source, 'admitad');
+    assert.equal(admitadOffers.campaignId, '998877');
+    assert.equal(admitadOffers.coupons.length, 1);
+    assert.equal(admitadOffers.coupons[0].code, 'TEMU20');
+
+    const directEnv = {
+      TEMU_AFFILIATE_SOURCE: 'direct',
+      TEMU_API_KEY: 'mock_key',
+      TEMU_API_SECRET: 'mock_secret',
+      TEMU_AFFILIATE_ID: 'mock_aff_id'
+    };
+    const directCfg = getTemuIntegrationConfig(directEnv);
+    assert.equal(directCfg.status, 'READY');
+    assert.equal(directCfg.hasDirectCredentials, true);
+
+    const directOffers = await fetchTemuAffiliateOffers(directEnv, {
+      fetchDirectOffers: async (cfg) => ({
+        coupons: [{ id: 'direct-1', store: 'temu', code: 'TEMU15' }],
+        offers: [{ id: 'offer-1', url: `https://temu.example.test/${cfg.affiliateId}` }]
+      })
+    });
+    assert.equal(directOffers.status, 'CONNECTED');
+    assert.equal(directOffers.coupons.length, 1);
+    assert.equal(directOffers.offers.length, 1);
+
+    // Verifica results.temu en api/sync-coupons.js en modo standby
+    let statusCode = 0;
+    let jsonBody = null;
+    await syncHandler(
+      { headers: {} },
+      {
+        status(c) { statusCode = c; return this; },
+        json(d) { jsonBody = d; return this; }
+      }
+    );
+    assert.equal(statusCode, 200);
+    assert.equal(jsonBody.results.temu.status, 'STANDBY');
+
+    // Verifica ausencia de credenciales hardcodeadas en src/config/affiliateConfig.js y src/data/affiliateClients.js
+    assert.equal(typeof AFFILIATE_CONFIG.temuBaseTrackingUrl, 'string');
+    assert.equal(AFFILIATE_CONFIG.temuBaseTrackingUrl, '');
+    assert.equal(AFFILIATE_CONFIG.sidebarBanners.temuBannerUrl, '');
+
+    const configSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'config', 'affiliateConfig.js'), 'utf-8');
+    const clientsSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'data', 'affiliateClients.js'), 'utf-8');
+    for (const src of [configSrc, clientsSrc]) {
+      assert.doesNotMatch(src, /sk-[A-Za-z0-9]{16,}/);
+      assert.doesNotMatch(src, /ghp_[A-Za-z0-9]{16,}/);
+      assert.doesNotMatch(src, /AIza[A-Za-z0-9_-]{20,}/);
+      assert.doesNotMatch(src, /Bearer\s+[A-Za-z0-9._-]{16,}/);
+    }
   });
 });

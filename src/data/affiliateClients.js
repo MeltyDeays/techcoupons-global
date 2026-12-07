@@ -647,3 +647,124 @@ export async function fetchAliExpressMultiCountryDeals({
     feedStats
   };
 }
+
+/**
+ * TEMU AFFILIATE ADAPTER (Standby / Admitad / Directo)
+ * ---------------------------------------------------
+ * Resuelve de forma segura la configuración de Temu desde variables de entorno
+ * (sin credenciales hardcodeadas) y normaliza ofertas/cupones cuando hay red activa.
+ */
+export function getTemuIntegrationConfig(env = process.env) {
+  const safeEnv = env || {};
+  const source = String(safeEnv.TEMU_AFFILIATE_SOURCE || 'admitad').trim().toLowerCase() || 'admitad';
+  const admitadCampaignId = String(safeEnv.ADMITAD_TEMU_CAMPAIGN_ID || '').trim();
+  const baseTrackingUrl = String(safeEnv.TEMU_BASE_TRACKING_URL || safeEnv.VITE_TEMU_BASE_TRACKING_URL || '').trim();
+  const affiliateId = String(safeEnv.TEMU_AFFILIATE_ID || '').trim();
+  const hasDirectCredentials = Boolean(
+    String(safeEnv.TEMU_API_KEY || '').trim() &&
+    String(safeEnv.TEMU_API_SECRET || '').trim() &&
+    affiliateId
+  );
+  const hasAdmitadAuth = Boolean(
+    String(safeEnv.ADMITAD_API_TOKEN || '').trim() ||
+    (String(safeEnv.ADMITAD_CLIENT_ID || '').trim() && String(safeEnv.ADMITAD_CLIENT_SECRET || '').trim()) ||
+    String(safeEnv.ADMITAD_COUPONS_XML_URL || '').trim()
+  );
+  const hasAdmitadCampaign = Boolean(admitadCampaignId && hasAdmitadAuth);
+  const configured = Boolean(hasDirectCredentials || hasAdmitadCampaign || baseTrackingUrl);
+  const status = !configured
+    ? 'STANDBY'
+    : (hasDirectCredentials || hasAdmitadCampaign)
+      ? 'READY'
+      : 'TRACKING_ONLY';
+
+  return {
+    status,
+    configured,
+    source,
+    admitadCampaignId,
+    baseTrackingUrl,
+    affiliateId,
+    hasDirectCredentials,
+    hasAdmitadCampaign
+  };
+}
+
+function isTemuCouponRecord(item, admitadCampaignId = '') {
+  if (!item || typeof item !== 'object') return false;
+  if (String(item.store || '').toLowerCase() === 'temu') return true;
+  const campId = String(item.advcampaign_id ?? item.campaign?.id ?? '').trim();
+  if (admitadCampaignId && campId && campId === admitadCampaignId) return true;
+  const hay = [
+    item.advcampaign_name,
+    item.campaign?.name,
+    item.goto_link,
+    item.sourceUrl,
+    item.affiliateLink
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return /\btemu\b/i.test(hay);
+}
+
+export async function fetchTemuAffiliateOffers(env = process.env, deps = {}) {
+  const config = getTemuIntegrationConfig(env);
+  if (!config.configured) {
+    return {
+      status: 'STANDBY',
+      configured: false,
+      source: config.source,
+      campaignId: null,
+      trackingUrl: '',
+      coupons: [],
+      offers: []
+    };
+  }
+
+  if (config.hasAdmitadCampaign) {
+    let sourceList = Array.isArray(deps.admitadCoupons) ? deps.admitadCoupons : null;
+    if (!sourceList && typeof deps.fetchAdmitadActiveCoupons === 'function') {
+      sourceList = await deps.fetchAdmitadActiveCoupons({
+        token: env?.ADMITAD_API_TOKEN,
+        clientId: env?.ADMITAD_CLIENT_ID,
+        clientSecret: env?.ADMITAD_CLIENT_SECRET,
+        websiteId: env?.ADMITAD_WEBSITE_ID
+      });
+    }
+    const matchedCoupons = (sourceList || []).filter((item) =>
+      isTemuCouponRecord(item, config.admitadCampaignId)
+    );
+    return {
+      status: 'CONNECTED',
+      configured: true,
+      source: 'admitad',
+      campaignId: config.admitadCampaignId,
+      trackingUrl: config.baseTrackingUrl,
+      coupons: matchedCoupons,
+      offers: []
+    };
+  }
+
+  if (config.hasDirectCredentials && typeof deps.fetchDirectOffers === 'function') {
+    const directRes = await deps.fetchDirectOffers(config);
+    return {
+      status: 'CONNECTED',
+      configured: true,
+      source: config.source,
+      campaignId: null,
+      trackingUrl: config.baseTrackingUrl,
+      coupons: Array.isArray(directRes?.coupons) ? directRes.coupons : [],
+      offers: Array.isArray(directRes?.offers) ? directRes.offers : []
+    };
+  }
+
+  return {
+    status: config.status,
+    configured: true,
+    source: config.source,
+    campaignId: config.admitadCampaignId || null,
+    trackingUrl: config.baseTrackingUrl,
+    coupons: [],
+    offers: []
+  };
+}

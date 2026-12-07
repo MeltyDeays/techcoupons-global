@@ -8,7 +8,9 @@
 import { parseAndValidateFeed } from '../scripts/ingest-coupons.js';
 import {
   fetchAdmitadActiveCoupons,
-  fetchAliExpressMultiCountryDeals
+  fetchAliExpressMultiCountryDeals,
+  getTemuIntegrationConfig,
+  fetchTemuAffiliateOffers
 } from '../src/data/affiliateClients.js';
 import { upsertCouponToDB } from '../src/data/dbClient.js';
 import { LOCALES, BASE_DOMAIN } from '../src/config/locales.js';
@@ -47,6 +49,7 @@ export default async function handler(req, res) {
     mode,
     admitad: { status: 'STANDBY', fetched: 0, valid: 0 },
     aliexpress: { status: 'STANDBY', fetched: 0, valid: 0 },
+    temu: { status: 'STANDBY', fetched: 0, valid: 0 },
     syncedCoupons: []
   };
 
@@ -166,6 +169,40 @@ export default async function handler(req, res) {
     results.aliexpress = { status: 'MISSING_SECRET', message: 'Falta ALI_APP_SECRET para firmar requests con HMAC-SHA256' };
   }
 
+  // 3b. Estado e integración Temu (Admitad campaign / Takeads / Directo por env vars)
+  if (!isProductsOnly) {
+    const temuConfig = getTemuIntegrationConfig(process.env);
+    if (temuConfig.configured) {
+      try {
+        const temuData = await fetchTemuAffiliateOffers(process.env, {
+          admitadCoupons: results.syncedCoupons
+        });
+        const existingTemuCoupons = results.syncedCoupons.filter((c) => c.store === 'temu');
+        const candidateTemuCoupons = temuData.coupons.filter(
+          (c) => !existingTemuCoupons.some((e) => e.id === c.id && e.code === c.code)
+        );
+        let extraValidTemu = [];
+        if (candidateTemuCoupons.length > 0) {
+          const parsedTemu = parseAndValidateFeed(candidateTemuCoupons, temuConfig.source || 'admitad', { allowUpcoming: true });
+          extraValidTemu = parsedTemu.valid.filter((c) => c.couponScope === 'cart');
+          results.syncedCoupons.push(...extraValidTemu);
+        }
+        const totalTemuValid = existingTemuCoupons.length + extraValidTemu.length;
+        results.temu = {
+          status: temuData.status,
+          source: temuConfig.source,
+          campaignId: temuConfig.admitadCampaignId || null,
+          fetched: temuData.coupons.length + temuData.offers.length,
+          valid: totalTemuValid
+        };
+      } catch (err) {
+        results.temu = { status: 'ERROR', source: temuConfig.source, message: err.message };
+      }
+    } else {
+      results.temu = { status: 'STANDBY', source: temuConfig.source, fetched: 0, valid: 0 };
+    }
+  }
+
   // 4. Persistencia en Base de Datos Temporal (Supabase / PostgreSQL)
   if (!isProductsOnly && process.env.DATABASE_URL && results.syncedCoupons.length > 0) {
     let savedToDb = 0;
@@ -183,15 +220,27 @@ export default async function handler(req, res) {
   const isConfigured =
     results.admitad.status === 'CONNECTED' ||
     results.aliexpress.status === 'CONNECTED' ||
+    results.temu.status === 'CONNECTED' ||
     results.productsRefresh?.status === 'CONNECTED';
+
+  const activeTemuCountries = new Set(
+    results.syncedCoupons
+      .filter((c) => c.store === 'temu')
+      .flatMap((c) => c.countries || [])
+  );
+  const hasGlobalTemu = activeTemuCountries.has('global') || activeTemuCountries.has('*');
 
   const indexNowUrls = [
     `${BASE_DOMAIN}/`,
-    ...LOCALES.flatMap((loc) => [
-      `${BASE_DOMAIN}/${loc.code}`,
-      `${BASE_DOMAIN}/${loc.code}/temu`,
-      `${BASE_DOMAIN}/${loc.code}/aliexpress`
-    ])
+    ...LOCALES.flatMap((loc) => {
+      const urls = [`${BASE_DOMAIN}/${loc.code}`];
+      const hasTemuSupport = (loc.stores || []).includes('temu');
+      const hasTemuInventory = hasGlobalTemu || activeTemuCountries.has(loc.iso);
+      if (hasTemuSupport && hasTemuInventory) {
+        urls.push(`${BASE_DOMAIN}/${loc.code}/temu`);
+      }
+      return urls;
+    })
   ];
   results.indexNow = process.env.NODE_TEST_CONTEXT
     ? { ok: true, skipped: true, totalUrls: indexNowUrls.length }

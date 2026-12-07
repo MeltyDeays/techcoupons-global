@@ -6,6 +6,16 @@
  * Mientras estén vacíos, la plataforma funcionará en modo "Catálogo Editorial Limpio"
  * apuntando a las páginas oficiales sin IDs inventados.
  */
+function readPublicEnv(key) {
+  if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env[key]) {
+    return String(import.meta.env[key]).trim();
+  }
+  if (typeof process !== 'undefined' && process.env && process.env[key]) {
+    return String(process.env[key]).trim();
+  }
+  return '';
+}
+
 export const AFFILIATE_CONFIG = {
   // 1. Dominio real obtenido con GitHub Student Developer Pack (ej. "https://cuponestech.tech")
   siteDomain: 'https://cuponestech.tech',
@@ -13,9 +23,9 @@ export const AFFILIATE_CONFIG = {
   // 2. Correo de contacto visible en páginas legales (/privacy, /contact)
   contactEmail: 'contacto@cuponestech.tech',
 
-  // 3. Red intermediaria CPA para Temu (ej. Admitad / Takeads / Partnerize)
-  // Pega aquí tu enlace base de tracking cuando te aprueben el programa en Admitad.
-  temuBaseTrackingUrl: '',
+  // 3. Red intermediaria CPA para Temu (ej. Admitad / Takeads / Impact)
+  // Se lee automáticamente desde VITE_TEMU_BASE_TRACKING_URL en .env / Vercel (sin secretos en código)
+  temuBaseTrackingUrl: readPublicEnv('VITE_TEMU_BASE_TRACKING_URL'),
 
   // 4. AliExpress Portals / Admitad AliExpress
   // Enlace oficial generado y firmado vía AliExpress Open Platform API (Tracking ID: default)
@@ -28,7 +38,7 @@ export const AFFILIATE_CONFIG = {
   // 6. Banners laterales (<aside>) — Si active: false, se ocultan automáticamente
   sidebarBanners: {
     active: true,
-    temuBannerUrl: '',
+    temuBannerUrl: readPublicEnv('VITE_TEMU_BANNER_URL'),
     aliexpressBannerUrl: 'https://s.click.aliexpress.com/e/_c324e7rz?bz=300*250'
   }
 };

@@ -31,7 +31,9 @@
     { "source": "/en-vn", "destination": "/vi-vn", "permanent": true },
     { "source": "/en-vn/:path+", "destination": "/vi-vn/:path+", "permanent": true },
     { "source": "/en-il", "destination": "/he-il", "permanent": true },
-    { "source": "/en-il/:path+", "destination": "/he-il/:path+", "permanent": true }
+    { "source": "/en-il/:path+", "destination": "/he-il/:path+", "permanent": true },
+    { "source": "/:locale([a-z]{2}-[a-z]{2})/aliexpress", "destination": "/:locale", "statusCode": 301 },
+    { "source": "/:locale([a-z]{2}-[a-z]{2})/aliexpress/:path+", "destination": "/:locale/:path+", "statusCode": 301 }
   ],
   "rewrites": [
     {

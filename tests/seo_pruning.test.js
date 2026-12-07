@@ -48,7 +48,7 @@ const TEMPLATE_HTML = `<!doctype html>
 </html>`;
 
 describe('SEO Pruning Policy, SSG, Sitemaps & i18n Banner (R1–R6)', () => {
-  it('R1: Marca todas las rutas AliExpress (root y categorías × 66 locales) con noindex, canonical sin tienda y sin hreflang', () => {
+  it('R1: Consolida rutas AliExpress con 301 en vercel.json, sin contradicción noindex+canonical en fallback y sin HTML /aliexpress en SSG', () => {
     const aliRoutes = [
       { type: 'aliexpress', storeFilter: 'aliexpress', slug: null },
       ...CATEGORY_SLUGS.map((slug) => ({ type: 'category', storeFilter: 'aliexpress', slug }))
@@ -59,19 +59,34 @@ describe('SEO Pruning Policy, SSG, Sitemaps & i18n Banner (R1–R6)', () => {
     for (const loc of LOCALES) {
       for (const route of aliRoutes) {
         const policy = resolveRouteSeoPolicy(loc, route, { coupons: [], offersCount: 16 });
-        const expectedCanonical = route.type === 'aliexpress'
-          ? `${BASE_DOMAIN}/${loc.code}`
-          : `${BASE_DOMAIN}${getLocalizedCategoryPath(loc, null, route.slug)}`;
+        const expectedSelfUrl = route.type === 'aliexpress'
+          ? `${BASE_DOMAIN}/${loc.code}/aliexpress`
+          : `${BASE_DOMAIN}${getLocalizedCategoryPath(loc, 'aliexpress', route.slug)}`;
 
         assert.equal(policy.isIndexable, false, `${loc.code} ${route.type} ${route.slug || ''} debe ser noindex`);
         assert.equal(policy.robotsContent, 'noindex, follow');
         assert.equal(policy.emitHreflang, false);
         assert.equal(policy.includeInSitemap, false);
-        assert.equal(policy.canonicalUrl, expectedCanonical);
+        assert.equal(
+          policy.canonicalUrl,
+          expectedSelfUrl,
+          `${loc.code} no debe emitir canonical cruzado hacia /:locale junto con noindex`
+        );
         assert.deepEqual(policy.hreflangLocales, []);
         assert.equal(policy.xDefaultHref, null);
       }
     }
+
+    const vercelConfig = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'vercel.json'), 'utf-8'));
+    const redirects = vercelConfig.redirects || [];
+    const aliRoot301 = redirects.find(
+      (r) => r.source === '/:locale([a-z]{2}-[a-z]{2})/aliexpress' && r.destination === '/:locale' && r.statusCode === 301
+    );
+    const aliPath301 = redirects.find(
+      (r) => r.source === '/:locale([a-z]{2}-[a-z]{2})/aliexpress/:path+' && r.destination === '/:locale/:path+' && r.statusCode === 301
+    );
+    assert.ok(aliRoot301, 'vercel.json debe incluir redirect 301 de /:locale/aliexpress -> /:locale');
+    assert.ok(aliPath301, 'vercel.json debe incluir redirect 301 de /:locale/aliexpress/:path+ -> /:locale/:path+');
 
     const mx = getLocaleConfig('es-mx');
     const html = buildLocalizedHtml(
@@ -81,8 +96,11 @@ describe('SEO Pruning Policy, SSG, Sitemaps & i18n Banner (R1–R6)', () => {
       []
     );
     assert.match(html, /<meta name="robots" content="noindex, follow" \/>/);
-    assert.match(html, /<link rel="canonical" href="https:\/\/cuponestech\.tech\/es-mx\/categoria\/tech-gadgets" \/>/);
+    assert.match(html, /<link rel="canonical" href="https:\/\/cuponestech\.tech\/es-mx\/aliexpress\/categoria\/tech-gadgets" \/>/);
     assert.doesNotMatch(html, /rel="alternate" hreflang=/);
+
+    const prerenderSource = fs.readFileSync(path.join(ROOT_DIR, 'scripts', 'prerender-and-sitemap.js'), 'utf-8');
+    assert.match(prerenderSource, /route\.type === 'aliexpress' \|\| route\.storeFilter === 'aliexpress'/);
   });
 
   it('R2: Poda rutas Temu sin inventario (incluidos países sin Temu) y restringe hreflang cuando hay inventario parcial', () => {

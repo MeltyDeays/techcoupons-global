@@ -364,154 +364,282 @@ export function formatLocalPrice(usdAmount, localeConfig) {
 
 const SEO_PATTERN_BY_LANG = {
   es: {
-    storeAll: 'Temu y AliExpress',
-    verified: 'Códigos y Cupones Verificados 2026',
+    storeAll: 'AliExpress',
+    verified: 'Cupones Verificados 2026',
     freeShip: (threshold, hasTemu, country) =>
       hasTemu ? `envío gratis desde ${threshold}` : `envío a ${country} o casillero en Miami USD`,
-    catTitle: (cat, store, country, curr) => `${cat} en ${store} — Cupones ${country} (${curr}) 2026`,
-    catDesc: (cat, store, country, curr, ship, hasTemu) =>
-      `Cupones y códigos verificados 2026 en ${cat} para ${store} en ${country} (${curr}). Descuentos acumulables${hasTemu ? ', trucos credit777/wincredit' : ''}, Choice Day y ${ship}.`,
+    homeTitle: (country, curr) => [
+      `Cupones y Ofertas AliExpress ${country} (${curr}) 2026 | CuponesTech`,
+      `Cupones AliExpress ${country} (${curr}) 2026 | CuponesTech`,
+      `Cupones AliExpress ${country} 2026 | CuponesTech`
+    ],
+    catTitle: (cat, store, country, curr) => [
+      `${cat} ${store} — ${country} (${curr}) 2026 | CuponesTech`,
+      `${cat} ${store} ${country} 2026 | CuponesTech`,
+      `${cat} ${store} ${country} | CuponesTech`
+    ],
+    catDesc: (cat, store, country, curr, ship, hasTemu, slug, p200) => {
+      const priceLabel = p200 === '$200' ? '$200 USD' : `${p200} ($200 USD)`;
+      const intent = slug === 'perifericos-gaming'
+        ? ` Mandos PC gaming, gamepads y periféricos por menos de ${priceLabel}.`
+        : slug === 'tech-gadgets'
+          ? ` Gadgets, mini PCs y electrónica en oferta bajo ${p200}.`
+          : '';
+      return `Cupones y ofertas AliExpress en ${cat} para ${country} (${curr}) 2026.${intent} Descuentos Choice Day${hasTemu && store === 'Temu' ? ', trucos credit777/wincredit' : ''} y ${ship}.`;
+    },
     storeDesc: (storeName, country, curr, ship, isTemu) =>
       `Códigos promocionales de ${storeName} en ${country} (${curr}) 2026: ${isTemu ? 'búsquedas credit777, wincredit, box777, paquetes de cupón' : 'cupones Choice Day, monedas de la app'} y ${ship}.`,
-    homeDesc: (store, country, curr, ship, hasTemu) =>
-      `Códigos verificados 2026 de ${store} en ${country} (${curr}). Ahorra con cupones reales${hasTemu ? ', comandos credit777 y wincredit' : ' y envíos internacionales'}, más ${ship}.`,
+    homeDesc: (store, country, curr, ship) =>
+      `Cupones y ofertas verificadas de AliExpress en ${country} (${curr}) 2026. Ahorra en tecnología, periféricos gaming y envíos con ${ship}.`,
     dynamicsDesc: (country, curr) =>
       `Comandos secretos de búsqueda en ${country} (${curr}): credit777, claimcredit, wincredit, box777 en Temu y Centro de Monedas AliExpress 2026.`,
-    faqTitle: (country, curr) => `Preguntas Frecuentes (FAQ) Temu y AliExpress — ${country} (${curr})`,
+    faqTitle: (country, curr) => [
+      `FAQ Cupones AliExpress — ${country} (${curr}) | CuponesTech`,
+      `FAQ AliExpress — ${country} | CuponesTech`
+    ],
     faqDesc: (country, curr) =>
-      `Respuestas oficiales sobre cupones en ${country} (${curr}), compra mínima, acumulación de descuentos, envío directo y casillero Miami.`,
-    keywords: (country, curr, catName, storeName, hasTemu) => [
-      catName && `${catName} ${country}`,
+      `Respuestas oficiales sobre cupones AliExpress en ${country} (${curr}), compra mínima, acumulación de descuentos, envío directo y casillero Miami.`,
+    keywords: (country, curr, catName, storeName, hasTemu, slug) => [
+      catName && `${catName} AliExpress ${country}`,
       catName && `cupones ${catName.toLowerCase()}`,
-      `cupones ${country} 2026`,
+      ...(slug === 'perifericos-gaming' ? ['mejor mando pc gaming', 'gamepads baratos aliexpress', 'perifericos gaming bajo 200 dolares'] : []),
+      ...(slug === 'tech-gadgets' ? ['ofertas tecnologia aliexpress', 'mini pc y gadgets en oferta'] : []),
+      `cupones aliexpress ${country} 2026`,
       `codigo promocional aliexpress ${country}`,
-      ...(hasTemu ? [`cupones temu ${country}`, 'credit777', 'wincredit', 'box777'] : ['casillero miami', 'envios aliexpress']),
+      ...(hasTemu && storeName === 'Temu' ? [`cupones temu ${country}`, 'credit777', 'wincredit', 'box777'] : ['casillero miami', 'envios aliexpress']),
       storeName && `ofertas ${storeName.toLowerCase()} ${country}`,
       `descuentos ${curr}`,
       'choice day aliexpress'
     ]
   },
   en: {
-    storeAll: 'Temu & AliExpress',
-    verified: 'Verified Promo Codes & Coupons 2026',
+    storeAll: 'AliExpress',
+    verified: 'Verified Promo Codes 2026',
     freeShip: (threshold, hasTemu, country) =>
       hasTemu ? `free shipping from ${threshold}` : `direct shipping to ${country} or Miami freight forwarder`,
-    catTitle: (cat, store, country, curr) => `${cat} on ${store} — ${country} Coupons (${curr}) 2026`,
-    catDesc: (cat, store, country, curr, ship, hasTemu) =>
-      `Verified 2026 ${cat} promo codes for ${store} in ${country} (${curr}). Stackable deals${hasTemu ? ', credit777 & wincredit triggers' : ''}, Choice Day & ${ship}.`,
+    homeTitle: (country, curr) => [
+      `AliExpress Coupons & Deals ${country} (${curr}) 2026 | CuponesTech`,
+      `AliExpress Coupons ${country} (${curr}) 2026 | CuponesTech`,
+      `AliExpress Deals ${country} 2026 | CuponesTech`
+    ],
+    catTitle: (cat, store, country, curr) => [
+      `${cat} ${store} Deals — ${country} (${curr}) | CuponesTech`,
+      `${cat} ${store} — ${country} 2026 | CuponesTech`,
+      `${cat} ${store} ${country} | CuponesTech`
+    ],
+    catDesc: (cat, store, country, curr, ship, hasTemu, slug, p200) => {
+      const priceLabel = p200 === '$200' ? '$200' : `$200 (${p200})`;
+      const intent = slug === 'perifericos-gaming'
+        ? ` Best PC game controllers, Hall Effect gamepads & peripherals under ${priceLabel}.`
+        : slug === 'tech-gadgets'
+          ? ` Top budget tech gadgets, mini PCs & electronics deals under ${priceLabel}.`
+          : '';
+      return `Verified 2026 ${cat} promo codes & deals on ${store} in ${country} (${curr}).${intent} Choice Day${hasTemu && store === 'Temu' ? ', credit777 & wincredit triggers' : ''} & ${ship}.`;
+    },
     storeDesc: (storeName, country, curr, ship, isTemu) =>
       `Active ${storeName} coupons for ${country} (${curr}) 2026: ${isTemu ? 'credit777, wincredit, box777 app codes, bundle packs' : 'Choice Day codes, app Coins stacking'} and ${ship}.`,
-    homeDesc: (store, country, curr, ship, hasTemu) =>
-      `Verified 2026 ${store} discount codes in ${country} (${curr}). Real checkout savings${hasTemu ? ', credit777 & wincredit search tricks' : ''}, plus ${ship}.`,
+    homeDesc: (store, country, curr, ship) =>
+      `Verified 2026 AliExpress promo codes & product deals in ${country} (${curr}). Save on tech, PC gaming gear & Choice Day with ${ship}.`,
     dynamicsDesc: (country, curr) =>
       `Hidden app search commands for ${country} (${curr}): credit777, claimcredit, wincredit, box777 rewards on Temu and AliExpress Coins 2026.`,
-    faqTitle: (country, curr) => `FAQ: Temu & AliExpress Coupons — ${country} (${curr})`,
+    faqTitle: (country, curr) => [
+      `FAQ: AliExpress Coupons — ${country} (${curr}) | CuponesTech`,
+      `FAQ: AliExpress — ${country} | CuponesTech`
+    ],
     faqDesc: (country, curr) =>
-      `Official answers on promo codes in ${country} (${curr}), minimum spend rules, coupon stacking and shipping methods.`,
-    keywords: (country, curr, catName, storeName, hasTemu) => [
-      catName && `${catName} ${country}`,
+      `Official answers on AliExpress promo codes in ${country} (${curr}), minimum spend rules, coupon stacking and shipping methods.`,
+    keywords: (country, curr, catName, storeName, hasTemu, slug) => [
+      catName && `${catName} AliExpress ${country}`,
       catName && `${catName.toLowerCase()} coupons`,
-      `verified coupons ${country} 2026`,
+      ...(slug === 'perifericos-gaming' ? ['best pc game controller under $200', 'hall effect gamepad deals', 'pc gaming peripherals aliexpress'] : []),
+      ...(slug === 'tech-gadgets' ? ['budget tech gadgets under $200', 'mini pc deals aliexpress'] : []),
+      `aliexpress coupons ${country} 2026`,
       `aliexpress promo code ${country}`,
-      ...(hasTemu ? [`temu coupon code ${country}`, 'credit777', 'wincredit', 'box777'] : ['miami freight forwarder', 'aliexpress shipping']),
+      ...(hasTemu && storeName === 'Temu' ? [`temu coupon code ${country}`, 'credit777', 'wincredit', 'box777'] : ['miami freight forwarder', 'aliexpress shipping']),
       storeName && `${storeName.toLowerCase()} deals ${country}`,
       `discounts ${curr}`,
       'choice day promo'
     ]
   },
   pt: {
-    storeAll: 'Temu e AliExpress',
+    storeAll: 'AliExpress',
     verified: 'Cupons Verificados 2026',
     freeShip: (threshold) => `frete grátis a partir de ${threshold}`,
-    catTitle: (cat, store, country, curr) => `${cat} na ${store} — Cupons ${country} (${curr}) 2026`,
-    catDesc: (cat, store, country, curr, ship) =>
-      `Cupons verificados 2026 de ${cat} na ${store} em ${country} (${curr}). Descontos acumuláveis, Choice Day, credit777 e ${ship}.`,
+    homeTitle: (country, curr) => [
+      `Cupons e Ofertas AliExpress ${country} (${curr}) 2026 | CuponesTech`,
+      `Cupons AliExpress ${country} 2026 | CuponesTech`
+    ],
+    catTitle: (cat, store, country, curr) => [
+      `${cat} ${store} — ${country} (${curr}) 2026 | CuponesTech`,
+      `${cat} ${store} ${country} | CuponesTech`
+    ],
+    catDesc: (cat, store, country, curr, ship, hasTemu, slug, p200) => {
+      const intent = slug === 'perifericos-gaming' ? ` Controles PC gamer e periféricos abaixo de ${p200}.` : '';
+      return `Cupons verificados 2026 de ${cat} na ${store} em ${country} (${curr}).${intent} Choice Day e ${ship}.`;
+    },
     storeDesc: (storeName, country, curr, ship, isTemu) =>
       `Códigos ativos ${storeName} em ${country} (${curr}) 2026: ${isTemu ? 'credit777, wincredit, box777 e pacotes de cupom' : 'Choice Day, moedas do app'} com ${ship}.`,
     homeDesc: (store, country, curr, ship) =>
-      `Cupons verificados 2026 para ${store} em ${country} (${curr}). Economia real no carrinho, comandos credit777 e ${ship}.`,
+      `Cupons e ofertas verificadas do AliExpress em ${country} (${curr}) 2026. Economia real em tecnologia e ${ship}.`,
     dynamicsDesc: (country, curr) =>
       `Códigos secretos de busca no app para ${country} (${curr}): credit777, claimcredit, wincredit, box777 e Moedas AliExpress.`,
-    faqTitle: (country, curr) => `Perguntas Frequentes (FAQ) — ${country} (${curr})`,
-    faqDesc: (country, curr) => `Dúvidas sobre cupons Temu e AliExpress em ${country} (${curr}), valor mínimo e frete.`,
-    keywords: (country, curr, catName, storeName) => [
+    faqTitle: (country, curr) => [
+      `FAQ Cupons AliExpress — ${country} (${curr}) | CuponesTech`,
+      `FAQ — ${country} | CuponesTech`
+    ],
+    faqDesc: (country, curr) => `Dúvidas sobre cupons AliExpress em ${country} (${curr}), valor mínimo e frete.`,
+    keywords: (country, curr, catName, storeName, hasTemu, slug) => [
       catName && `cupons ${catName.toLowerCase()} ${country}`,
-      `cupons temu ${country} 2026`,
-      `cupom aliexpress ${country}`,
+      ...(slug === 'perifericos-gaming' ? ['controle gamer pc aliexpress', 'perifericos gaming promocao'] : []),
+      `cupom aliexpress ${country} 2026`,
+      ...(hasTemu && storeName === 'Temu' ? [`cupons temu ${country}`, 'credit777', 'wincredit', 'box777'] : []),
       storeName && `ofertas ${storeName.toLowerCase()}`,
-      'credit777', 'wincredit', 'box777', curr
+      curr
     ]
   },
   fr: {
-    storeAll: 'Temu et AliExpress',
+    storeAll: 'AliExpress',
     verified: 'Codes Promo Vérifiés 2026',
     freeShip: (threshold) => `livraison gratuite dès ${threshold}`,
-    catTitle: (cat, store, country, curr) => `${cat} ${store} — Codes Promo ${country} (${curr}) 2026`,
-    catDesc: (cat, store, country, curr, ship) =>
-      `Codes promo vérifiés 2026 pour ${cat} sur ${store} en ${country} (${curr}). Remises cumulables, credit777 et ${ship}.`,
-    storeDesc: (storeName, country, curr, ship) =>
-      `Bons de réduction ${storeName} en ${country} (${curr}) 2026 : Choice Day, credit777, wincredit et ${ship}.`,
+    homeTitle: (country, curr) => [
+      `Codes Promo AliExpress ${country} (${curr}) 2026 | CuponesTech`,
+      `Promos AliExpress ${country} 2026 | CuponesTech`
+    ],
+    catTitle: (cat, store, country, curr) => [
+      `${cat} ${store} — ${country} (${curr}) 2026 | CuponesTech`,
+      `${cat} ${store} ${country} | CuponesTech`
+    ],
+    catDesc: (cat, store, country, curr, ship, hasTemu, slug, p200) => {
+      const intent = slug === 'perifericos-gaming' ? ` Manettes PC gaming et périphériques à moins de ${p200}.` : '';
+      return `Codes promo vérifiés 2026 pour ${cat} sur ${store} en ${country} (${curr}).${intent} Choice Day et ${ship}.`;
+    },
+    storeDesc: (storeName, country, curr, ship, isTemu) =>
+      `Bons de réduction ${storeName} en ${country} (${curr}) 2026 : ${isTemu ? 'credit777, wincredit, box777 et' : 'Choice Day, pièces et'} ${ship}.`,
     homeDesc: (store, country, curr, ship) =>
-      `Codes promo vérifiés 2026 pour ${store} (${country}, ${curr}). Réductions testées au panier et ${ship}.`,
+      `Codes promo et offres AliExpress vérifiés 2026 (${country}, ${curr}). Réductions tech testées et ${ship}.`,
     dynamicsDesc: (country, curr) =>
       `Codes secrets de recherche pour ${country} (${curr}) : credit777, claimcredit, wincredit, box777 et Pièces AliExpress.`,
-    faqTitle: (country, curr) => `Questions Fréquentes (FAQ) — ${country} (${curr})`,
-    faqDesc: (country, curr) => `Réponses sur les codes promo Temu et AliExpress en ${country} (${curr}), cumul et livraison.`,
-    keywords: (country, curr, catName, storeName) => [
+    faqTitle: (country, curr) => [
+      `FAQ Codes Promo AliExpress — ${country} (${curr}) | CuponesTech`,
+      `FAQ — ${country} | CuponesTech`
+    ],
+    faqDesc: (country, curr) => `Réponses sur les codes promo AliExpress en ${country} (${curr}), cumul et livraison.`,
+    keywords: (country, curr, catName, storeName, hasTemu, slug) => [
       catName && `code promo ${catName.toLowerCase()}`,
-      `code promo temu ${country}`,
-      `code promo aliexpress ${country}`,
+      ...(slug === 'perifericos-gaming' ? ['manette pc gaming aliexpress', 'peripheriques gaming promo'] : []),
+      `code promo aliexpress ${country} 2026`,
+      ...(hasTemu && storeName === 'Temu' ? [`code promo temu ${country}`, 'credit777', 'wincredit'] : []),
       storeName && `${storeName.toLowerCase()} ${country}`,
-      'credit777', 'wincredit', curr
+      curr
     ]
   },
   de: {
-    storeAll: 'Temu & AliExpress',
-    verified: 'Geprüfte Gutscheincodes 2026',
+    storeAll: 'AliExpress',
+    verified: 'Geprüfte Gutscheine 2026',
     freeShip: (threshold) => `kostenloser Versand ab ${threshold}`,
-    catTitle: (cat, store, country, curr) => `${cat} bei ${store} — Gutscheine ${country} (${curr}) 2026`,
-    catDesc: (cat, store, country, curr, ship) =>
-      `Geprüfte Gutscheine 2026 für ${cat} bei ${store} in ${country} (${curr}). Kombinierbare Rabatte, credit777 und ${ship}.`,
-    storeDesc: (storeName, country, curr, ship) =>
-      `Aktuelle ${storeName} Rabattcodes für ${country} (${curr}) 2026: Choice Day, credit777, wincredit und ${ship}.`,
+    homeTitle: (country, curr) => [
+      `AliExpress Gutscheine ${country} (${curr}) 2026 | CuponesTech`,
+      `AliExpress Deals ${country} 2026 | CuponesTech`
+    ],
+    catTitle: (cat, store, country, curr) => [
+      `${cat} ${store} — ${country} (${curr}) 2026 | CuponesTech`,
+      `${cat} ${store} ${country} | CuponesTech`
+    ],
+    catDesc: (cat, store, country, curr, ship, hasTemu, slug, p200) => {
+      const intent = slug === 'perifericos-gaming' ? ` PC Gaming Controller & Peripherie unter ${p200}.` : '';
+      return `Geprüfte Gutscheine 2026 für ${cat} bei ${store} in ${country} (${curr}).${intent} Choice Day & ${ship}.`;
+    },
+    storeDesc: (storeName, country, curr, ship, isTemu) =>
+      `Aktuelle ${storeName} Rabattcodes für ${country} (${curr}) 2026: ${isTemu ? 'credit777, wincredit, box777 und' : 'Choice Day, Münzen und'} ${ship}.`,
     homeDesc: (store, country, curr, ship) =>
-      `Verifizierte ${store} Gutscheincodes für ${country} (${curr}) 2026. Echte Warenkorb-Rabatte und ${ship}.`,
+      `Verifizierte AliExpress Gutscheincodes & Deals für ${country} (${curr}) 2026. Echte Rabatte und ${ship}.`,
     dynamicsDesc: (country, curr) =>
       `Geheime Suchbefehle für ${country} (${curr}): credit777, claimcredit, wincredit, box777 & AliExpress Münzen 2026.`,
-    faqTitle: (country, curr) => `Häufige Fragen (FAQ) — ${country} (${curr})`,
-    faqDesc: (country, curr) => `Antworten zu Temu & AliExpress Gutscheinen in ${country} (${curr}), Mindestbestellwert und Versand.`,
-    keywords: (country, curr, catName, storeName) => [
+    faqTitle: (country, curr) => [
+      `FAQ AliExpress Gutscheine — ${country} (${curr}) | CuponesTech`,
+      `FAQ — ${country} | CuponesTech`
+    ],
+    faqDesc: (country, curr) => `Antworten zu AliExpress Gutscheinen in ${country} (${curr}), Mindestbestellwert und Versand.`,
+    keywords: (country, curr, catName, storeName, hasTemu, slug) => [
       catName && `${catName} gutschein`,
-      `temu gutscheincode ${country}`,
-      `aliexpress gutschein ${country}`,
+      ...(slug === 'perifericos-gaming' ? ['pc gaming controller aliexpress', 'gaming zubehör rabatt'] : []),
+      `aliexpress gutschein ${country} 2026`,
+      ...(hasTemu && storeName === 'Temu' ? [`temu gutscheincode ${country}`, 'credit777', 'wincredit'] : []),
       storeName && `${storeName.toLowerCase()} rabatt`,
-      'credit777', 'wincredit', curr
+      curr
     ]
   },
   it: {
-    storeAll: 'Temu e AliExpress',
+    storeAll: 'AliExpress',
     verified: 'Codici Sconto Verificati 2026',
     freeShip: (threshold) => `spedizione gratuita da ${threshold}`,
-    catTitle: (cat, store, country, curr) => `${cat} ${store} — Codici Sconto ${country} (${curr}) 2026`,
-    catDesc: (cat, store, country, curr, ship) =>
-      `Codici sconto verificati 2026 per ${cat} su ${store} in ${country} (${curr}). Offerte cumulabili, credit777 e ${ship}.`,
-    storeDesc: (storeName, country, curr, ship) =>
-      `Coupon attivi ${storeName} per ${country} (${curr}) 2026: Choice Day, credit777, wincredit e ${ship}.`,
+    homeTitle: (country, curr) => [
+      `Codici Sconto AliExpress ${country} (${curr}) 2026 | CuponesTech`,
+      `Offerte AliExpress ${country} 2026 | CuponesTech`
+    ],
+    catTitle: (cat, store, country, curr) => [
+      `${cat} ${store} — ${country} (${curr}) 2026 | CuponesTech`,
+      `${cat} ${store} ${country} | CuponesTech`
+    ],
+    catDesc: (cat, store, country, curr, ship, hasTemu, slug, p200) => {
+      const intent = slug === 'perifericos-gaming' ? ` Controller PC gaming e periferiche sotto ${p200}.` : '';
+      return `Codici sconto verificati 2026 per ${cat} su ${store} in ${country} (${curr}).${intent} Choice Day e ${ship}.`;
+    },
+    storeDesc: (storeName, country, curr, ship, isTemu) =>
+      `Coupon attivi ${storeName} per ${country} (${curr}) 2026: ${isTemu ? 'credit777, wincredit, box777 e' : 'Choice Day, monete e'} ${ship}.`,
     homeDesc: (store, country, curr, ship) =>
-      `Codici promozionali verificati 2026 per ${store} in ${country} (${curr}) con ${ship}.`,
+      `Codici promozionali e offerte AliExpress verificati 2026 in ${country} (${curr}) con ${ship}.`,
     dynamicsDesc: (country, curr) =>
       `Codici segreti di ricerca per ${country} (${curr}): credit777, claimcredit, wincredit, box777 e Monete AliExpress.`,
-    faqTitle: (country, curr) => `Domande Frequenti (FAQ) — ${country} (${curr})`,
-    faqDesc: (country, curr) => `Risposte su coupon Temu e AliExpress in ${country} (${curr}), spesa minima e spedizione.`,
-    keywords: (country, curr, catName, storeName) => [
+    faqTitle: (country, curr) => [
+      `FAQ Coupon AliExpress — ${country} (${curr}) | CuponesTech`,
+      `FAQ — ${country} | CuponesTech`
+    ],
+    faqDesc: (country, curr) => `Risposte su coupon AliExpress in ${country} (${curr}), spesa minima e spedizione.`,
+    keywords: (country, curr, catName, storeName, hasTemu, slug) => [
       catName && `codice sconto ${catName.toLowerCase()}`,
-      `codice sconto temu ${country}`,
-      `coupon aliexpress ${country}`,
+      ...(slug === 'perifericos-gaming' ? ['controller gaming pc aliexpress', 'periferiche gaming offerte'] : []),
+      `coupon aliexpress ${country} 2026`,
+      ...(hasTemu && storeName === 'Temu' ? [`codice sconto temu ${country}`, 'credit777', 'wincredit'] : []),
       storeName && `${storeName.toLowerCase()} ${country}`,
-      'credit777', 'wincredit', curr
+      curr
     ]
   }
 };
+
+const TITLE_BRAND_SUFFIX = ' | CuponesTech';
+const MAX_SEO_TITLE_LENGTH = 70;
+
+function compactCountryForTitle(displayCountry, rawCountry) {
+  const cleaned = String(displayCountry || rawCountry || '')
+    .replace(/\s*\([^)]*\)\s*/g, '')
+    .trim();
+  return cleaned || String(rawCountry || '').trim();
+}
+
+function compactCategoryForTitle(shortCat, fullCat) {
+  const raw = String(shortCat || fullCat || '').trim();
+  if (raw.length <= 22) return raw;
+  const primary = raw.split(/\s*[,、，・&/]\s*|\s*\(/)[0].trim();
+  return primary && primary.length >= 3 ? primary : raw;
+}
+
+function fitSeoTitle(candidates, maxLen = MAX_SEO_TITLE_LENGTH) {
+  const list = (Array.isArray(candidates) ? candidates : [candidates]).filter(Boolean);
+  for (const candidate of list) {
+    if (candidate.length <= maxLen) return candidate;
+  }
+  const base = list[list.length - 1] || 'CuponesTech';
+  if (base.length <= maxLen) return base;
+  const hasSuffix = base.endsWith(TITLE_BRAND_SUFFIX);
+  const body = hasSuffix ? base.slice(0, -TITLE_BRAND_SUFFIX.length) : base;
+  const budget = Math.max(12, maxLen - (hasSuffix ? TITLE_BRAND_SUFFIX.length : 0));
+  let trimmed = body.slice(0, budget).trim();
+  const lastSpace = trimmed.lastIndexOf(' ');
+  if (lastSpace > budget * 0.5) trimmed = trimmed.slice(0, lastSpace).trim();
+  trimmed = trimmed.replace(/[-–—·•,]+$/g, '').trim();
+  return hasSuffix ? `${trimmed}${TITLE_BRAND_SUFFIX}` : trimmed;
+}
 
 /**
  * Construye título, meta descripción, palabras clave long-tail y locale OG únicos por ruta, país y categoría.
@@ -525,50 +653,88 @@ export function buildRouteSeoMeta(localeConfig, route = { type: 'home', storeFil
   const { dict } = localeConfig;
   const ui = getSectionText(localeConfig.lang);
   const displayCountry = getLocalizedCountryName(localeConfig, localeConfig.lang);
+  const shortCountry = compactCountryForTitle(displayCountry, localeConfig.countryName);
   const hasTemu = (localeConfig.stores || ['temu', 'aliexpress']).includes('temu');
   const p = SEO_PATTERN_BY_LANG[localeConfig.lang] || SEO_PATTERN_BY_LANG.en;
   const isCustomLangPack = Boolean(SEO_PATTERN_BY_LANG[localeConfig.lang]);
 
-  const storeName = storeFilter === 'temu' ? 'Temu' : storeFilter === 'aliexpress' ? 'AliExpress' : p.storeAll;
+  const storeName = storeFilter === 'temu' ? 'Temu' : 'AliExpress';
   const minShipVal = storeFilter === 'temu'
     ? localeConfig.freeShipTemu
     : (hasTemu ? Math.min(localeConfig.freeShipTemu || localeConfig.freeShipAli, localeConfig.freeShipAli) : localeConfig.freeShipAli);
   const shipLabel = p.freeShip(`${localeConfig.currency}${Number(minShipVal || 10).toLocaleString()}`, hasTemu, displayCountry);
+  const p200 = formatLocalPrice(200, localeConfig);
 
   const [langPart, regionPart] = String(localeConfig.code || 'en-us').split('-');
   const ogLocale = regionPart ? `${langPart}_${regionPart.toUpperCase()}` : langPart;
 
   const catName = slug ? (dict.categories?.[slug] || ui.catShort?.[slug] || slug) : '';
-  let title = `${dict.heroTitle} (${displayCountry} • ${localeConfig.currencyCode}) | CuponesTech`;
+  const shortCat = slug ? compactCategoryForTitle(ui.catShort?.[slug], catName) : '';
+  const aliNavLabel = dict.navAli || 'AliExpress Deals';
+
+  let title = isCustomLangPack
+    ? fitSeoTitle(p.homeTitle(shortCountry, localeConfig.currencyCode))
+    : fitSeoTitle([
+        `${aliNavLabel} ${shortCountry} (${localeConfig.currencyCode}) 2026${TITLE_BRAND_SUFFIX}`,
+        `${aliNavLabel} ${shortCountry} 2026${TITLE_BRAND_SUFFIX}`,
+        `${aliNavLabel} ${shortCountry}${TITLE_BRAND_SUFFIX}`
+      ]);
+
+  const gscHomeSuffix = localeConfig.lang === 'zh' && slug === 'perifericos-gaming'
+    ? ` PC 遊戲手把推薦 (${p200} / $200 USD 以下).`
+    : '';
   let description = isCustomLangPack
     ? p.homeDesc(storeName, displayCountry, localeConfig.currencyCode, shipLabel, hasTemu)
-    : `${dict.heroTitle} — ${storeName} • ${displayCountry} (${localeConfig.currencyCode}). ${dict.heroSubtitle}`;
+    : `${aliNavLabel} — ${displayCountry} (${localeConfig.currencyCode}) 2026. ${dict.heroSubtitle}`;
 
   if (type === 'temu' || type === 'aliexpress') {
     const labelStore = type === 'temu' ? 'Temu' : 'AliExpress';
-    title = `${labelStore} ${displayCountry} (${localeConfig.currencyCode}) — ${p.verified} | CuponesTech`;
+    title = fitSeoTitle([
+      `${labelStore} ${shortCountry} (${localeConfig.currencyCode}) 2026${TITLE_BRAND_SUFFIX}`,
+      `${labelStore} ${shortCountry} 2026${TITLE_BRAND_SUFFIX}`,
+      `${labelStore} ${shortCountry}${TITLE_BRAND_SUFFIX}`
+    ]);
     description = isCustomLangPack
       ? p.storeDesc(labelStore, displayCountry, localeConfig.currencyCode, shipLabel, type === 'temu')
-      : `${labelStore} — ${dict.heroTitle} (${displayCountry}, ${localeConfig.currencyCode}). ${dict.heroSubtitle}`;
+      : `${labelStore} — ${displayCountry} (${localeConfig.currencyCode}) 2026. ${dict.heroSubtitle}`;
   } else if (type === 'category' && slug) {
     title = isCustomLangPack
-      ? `${p.catTitle(catName, storeName, displayCountry, localeConfig.currencyCode)} | CuponesTech`
-      : `${catName} — ${storeName} • ${displayCountry} (${localeConfig.currencyCode}) | CuponesTech`;
+      ? fitSeoTitle(p.catTitle(shortCat, storeName, shortCountry, localeConfig.currencyCode))
+      : fitSeoTitle([
+          `${shortCat} ${storeName} — ${shortCountry} (${localeConfig.currencyCode})${TITLE_BRAND_SUFFIX}`,
+          `${shortCat} ${storeName} — ${shortCountry}${TITLE_BRAND_SUFFIX}`,
+          `${shortCat} ${storeName}${TITLE_BRAND_SUFFIX}`
+        ]);
+    const extraGscCat = slug === 'perifericos-gaming' && !isCustomLangPack
+      ? ` Best PC game controller & gaming peripherals under $200 (${p200}).${gscHomeSuffix}`
+      : slug === 'tech-gadgets' && !isCustomLangPack
+        ? ` Tech & electronics deals under $200 (${p200}).`
+        : '';
     description = isCustomLangPack
-      ? p.catDesc(catName, storeName, displayCountry, localeConfig.currencyCode, shipLabel, hasTemu)
-      : `${catName} — ${storeName} (${displayCountry}, ${localeConfig.currencyCode}). ${dict.heroSubtitle}`;
+      ? p.catDesc(catName, storeName, displayCountry, localeConfig.currencyCode, shipLabel, hasTemu, slug, p200)
+      : `${catName} — ${storeName} (${displayCountry}, ${localeConfig.currencyCode}).${extraGscCat} ${dict.heroSubtitle}`;
   } else if (type === 'dynamics') {
-    title = `${ui.dynamics.title(displayCountry)} — credit777, wincredit, box777 | CuponesTech`;
+    const dynShort = ui.navDynamics || ui.dynamics.title(shortCountry);
+    title = fitSeoTitle([
+      `${dynShort} — ${shortCountry}${TITLE_BRAND_SUFFIX}`,
+      `${ui.dynamics.title(shortCountry)}${TITLE_BRAND_SUFFIX}`
+    ]);
     description = isCustomLangPack
       ? p.dynamicsDesc(displayCountry, localeConfig.currencyCode)
       : `${ui.dynamics.title(displayCountry)}: credit777, claimcredit, wincredit, box777 — ${ui.dynamics.subtitle}`;
   } else if (type === 'guides') {
-    title = `${ui.guides.title(displayCountry)} | CuponesTech`;
+    title = fitSeoTitle([
+      `${ui.guides.title(shortCountry)}${TITLE_BRAND_SUFFIX}`,
+      `AliExpress Guide — ${shortCountry}${TITLE_BRAND_SUFFIX}`
+    ]);
     description = dict.seoGuideTitle || ui.guides.title(displayCountry);
   } else if (type === 'faq') {
     title = isCustomLangPack
-      ? `${p.faqTitle(displayCountry, localeConfig.currencyCode)} | CuponesTech`
-      : `FAQ — ${displayCountry} (${localeConfig.currencyCode}) | CuponesTech`;
+      ? fitSeoTitle(p.faqTitle(shortCountry, localeConfig.currencyCode))
+      : fitSeoTitle([
+          `FAQ AliExpress — ${shortCountry} (${localeConfig.currencyCode})${TITLE_BRAND_SUFFIX}`,
+          `FAQ — ${shortCountry}${TITLE_BRAND_SUFFIX}`
+        ]);
     description = isCustomLangPack
       ? p.faqDesc(displayCountry, localeConfig.currencyCode)
       : `FAQ — ${displayCountry} (${localeConfig.currencyCode}): ${dict.heroSubtitle}`;
@@ -580,13 +746,19 @@ export function buildRouteSeoMeta(localeConfig, route = { type: 'home', storeFil
       contact: dict.legal?.contactTitle
     };
     const legalTitle = legalTitleMap[type] || 'Info';
-    title = `${legalTitle} — ${displayCountry} | CuponesTech`;
+    title = fitSeoTitle([
+      `${legalTitle} — ${shortCountry}${TITLE_BRAND_SUFFIX}`,
+      `${legalTitle}${TITLE_BRAND_SUFFIX}`
+    ]);
     description = `${legalTitle} (${displayCountry}, ${localeConfig.currencyCode}) — CuponesTech.`;
   }
 
-  const rawKeywords = p.keywords(displayCountry, localeConfig.currencyCode, catName, storeFilter ? storeName : '', hasTemu);
+  const rawKeywords = p.keywords(displayCountry, localeConfig.currencyCode, catName, storeFilter ? storeName : '', hasTemu, slug);
   if (!isCustomLangPack) {
-    rawKeywords.unshift(dict.heroTitle, catName, displayCountry);
+    rawKeywords.unshift(aliNavLabel, catName, displayCountry);
+    if (slug === 'perifericos-gaming') {
+      rawKeywords.push('best pc game controller under $200', `pc game controller ${shortCountry}`);
+    }
   }
   const keywords = [...new Set(rawKeywords.filter(Boolean).map((k) => String(k).trim()))].join(', ');
 
@@ -956,15 +1128,12 @@ export function resolveRouteSeoPolicy(
       ? new Set(indexableLocales)
       : null;
 
-  // R1: Rutas duplicadas de AliExpress -> noindex, canonical hacia ruta sin filtro de tienda, sin hreflang, fuera de sitemap
+  // R1: Rutas consolidadas de AliExpress (301 en vercel.json) -> noindex + self-canonical en fallback cliente, sin hreflang ni sitemap
   if (type === 'aliexpress' || (type === 'category' && storeFilter === 'aliexpress')) {
-    const canonicalUrl = type === 'category' && slug
-      ? `${BASE_DOMAIN}${getLocalizedCategoryPath(loc, null, slug)}`
-      : `${BASE_DOMAIN}/${loc.code}`;
     return {
       isIndexable: false,
       robotsContent: NOINDEX_ROBOTS_CONTENT,
-      canonicalUrl,
+      canonicalUrl: selfUrl,
       emitHreflang: false,
       includeInSitemap: false,
       hreflangLocales: [],

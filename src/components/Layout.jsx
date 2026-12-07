@@ -175,7 +175,7 @@ export default function Layout({
               )}
 
               <Link
-                to={activeCategory ? getLocalizedCategoryPath(localeConfig, 'aliexpress', activeCategory) : `/${localeConfig.code}/aliexpress`}
+                to={activeCategory ? getLocalizedCategoryPath(localeConfig, 'all', activeCategory) : `/${localeConfig.code}`}
                 onClick={handleScrollTopClick}
                 className={`rounded-lg px-3 py-1.5 transition whitespace-nowrap focus:outline-none ${
                   activeSection === 'coupons' && activeStore === 'aliexpress'
@@ -329,7 +329,7 @@ export default function Layout({
             )}
 
             <Link
-              to={activeCategory ? getLocalizedCategoryPath(localeConfig, 'aliexpress', activeCategory) : `/${localeConfig.code}/aliexpress`}
+              to={activeCategory ? getLocalizedCategoryPath(localeConfig, 'all', activeCategory) : `/${localeConfig.code}`}
               onClick={handleScrollTopClick}
               className={`shrink-0 rounded-full px-3 py-1.5 transition whitespace-nowrap focus:outline-none active:scale-95 ${
                 activeSection === 'coupons' && activeStore === 'aliexpress'
@@ -590,7 +590,7 @@ export default function Layout({
                 )}
 
                 <Link
-                  to={`/${localeConfig.code}/aliexpress`}
+                  to={`/${localeConfig.code}`}
                   onClick={handleScrollTopClick}
                   className="flex items-center justify-between rounded-xl px-3 py-2 font-bold text-[#7A3B24] bg-[#F6F2EA] hover:bg-[#ECE5D8] transition focus:outline-none"
                 >
@@ -691,7 +691,7 @@ export default function Layout({
                 {CATEGORY_SLUGS.map((catSlug) => (
                   <Link
                     key={catSlug}
-                    to={getLocalizedCategoryPath(localeConfig, activeStore || 'all', catSlug)}
+                    to={getLocalizedCategoryPath(localeConfig, activeStore === 'temu' ? 'temu' : 'all', catSlug)}
                     onClick={handleScrollTopClick}
                     className="rounded-lg border border-[#E5DAC9] bg-[#F6F2EA] px-2.5 py-1 text-[11px] font-semibold text-[#574B40] hover:border-[#B85332] hover:text-[#1F1B18] transition"
                   >

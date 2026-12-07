@@ -265,10 +265,13 @@ function buildStaticBodyMarkup(localeConfig, route, coupons) {
   }
 
   const categoriesNavHtml = CATEGORY_SLUGS.map((catSlug) => {
-    const catPath = getLocalizedCategoryPath(localeConfig, route.storeFilter || 'all', catSlug);
+    const effectiveStore = route.storeFilter === 'temu' ? 'temu' : 'all';
+    const catPath = getLocalizedCategoryPath(localeConfig, effectiveStore, catSlug);
     const catLabel = dict.categories?.[catSlug] || catSlug;
     return `<a href="${escapeHtml(catPath)}">${escapeHtml(catLabel)}</a>`;
   }).join(' |\n          ');
+
+  const hasTemuInCountry = (localeConfig.stores || ['temu', 'aliexpress']).includes('temu');
 
   const regionsLinksHtml = LOCALES.map(
     (loc) => `<a href="/${loc.code}">${escapeHtml(getLocalizedCountryName(loc, localeConfig.lang))} (${loc.currencyCode})</a>`
@@ -279,9 +282,7 @@ function buildStaticBodyMarkup(localeConfig, route, coupons) {
       <header>
         <nav>
           <a href="/${localeConfig.code}">${escapeHtml(ui.navAll)}</a> |
-          <a href="/${localeConfig.code}/temu">${escapeHtml(ui.navTemu)}</a> |
-          <a href="/${localeConfig.code}/aliexpress">${escapeHtml(ui.navAli)}</a> |
-          <a href="/${localeConfig.code}/${slugs.dynamics}">${escapeHtml(ui.navDynamics)}</a> |
+          ${hasTemuInCountry ? `<a href="/${localeConfig.code}/temu">${escapeHtml(ui.navTemu)}</a> |\n          ` : ''}<a href="/${localeConfig.code}/${slugs.dynamics}">${escapeHtml(ui.navDynamics)}</a> |
           <a href="/${localeConfig.code}/${slugs.guides}">${escapeHtml(ui.navGuides)}</a>
         </nav>
         <nav class="categories-nav">
@@ -553,6 +554,10 @@ async function runPrerenderAndSitemap() {
   let generatedCount = 0;
 
   for (const { route, entries } of evaluatedRoutes) {
+    // Consolidated AliExpress routes are 301-redirected in vercel.json; do not prerender static HTML in dist/
+    if (route.type === 'aliexpress' || route.storeFilter === 'aliexpress') {
+      continue;
+    }
     const routeMeta = getRouteSeoMeta(route.type);
     for (const { localeConfig, coupons, policy } of entries) {
       const routeSuffix = getRouteSuffixForLocale(route, localeConfig);
