@@ -22,7 +22,12 @@ import {
 } from 'lucide-react';
 import ALL_DEALS from '../data/aliexpress_catalog_deals.json';
 import { getSectionText } from '../data/multilingualSections.js';
-import { mergeCatalogDeals, collectCatalogCategories } from '../utils/manualCatalog.js';
+import {
+  collectCatalogCategories,
+  resolveLocalizedProductTitle,
+  selectCatalogDealsSource,
+  filterDealsByLocalizedQuery
+} from '../utils/manualCatalog.js';
 import { copyTextSafe } from '../utils/clipboard.js';
 
 const PAGE_SIZE = 20;
@@ -67,7 +72,8 @@ export default function HotDealsGrid({
   const [activeCategory, setActiveCategory] = useState(categoryFilter || 'all');
   const [currentPage, setCurrentPage] = useState(1);
   const [copiedLinkId, setCopiedLinkId] = useState(null);
-  const [manualProducts, setManualProducts] = useState([]);
+  const [liveProducts, setLiveProducts] = useState([]);
+  const [dbStatus, setDbStatus] = useState('loading');
   const [customCategories, setCustomCategories] = useState([]);
 
   // Sincroniza la categoría activa con el filtro de categoría global de la URL
@@ -80,17 +86,29 @@ export default function HotDealsGrid({
     setCurrentPage(1);
   }, [searchQuery, localeConfig.code]);
 
-  // Carga productos manuales SiteStripe y categorías personalizadas desde PostgreSQL
+  // Carga productos vivos desde PostgreSQL (fuente exclusiva si devuelve registros; JSON estático solo en fallback)
   useEffect(() => {
     let active = true;
-    fetch('/api/products?limit=400')
+    fetch('/api/products?limit=500')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!active || !data?.ok) return;
-        if (Array.isArray(data.products)) setManualProducts(data.products);
-        if (Array.isArray(data.categories)) setCustomCategories(data.categories);
+        if (!active) return;
+        if (data?.ok && Array.isArray(data.categories)) {
+          setCustomCategories(data.categories);
+        }
+        if (data?.ok && Array.isArray(data.products) && data.products.length > 0) {
+          setLiveProducts(data.products);
+          setDbStatus('live');
+        } else {
+          setLiveProducts([]);
+          setDbStatus('fallback');
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!active) return;
+        setLiveProducts([]);
+        setDbStatus('fallback');
+      });
     return () => {
       active = false;
     };
@@ -101,10 +119,10 @@ export default function HotDealsGrid({
   const ui = getSectionText(localeConfig.lang);
   const countryIso = String(localeConfig.iso || '').toLowerCase();
 
-  // Combinar productos manuales delante del catálogo estático sin duplicados
+  // Usar únicamente BD viva cuando hay productos activos; respaldo estático solo si BD falla o está vacía
   const allDeals = useMemo(
-    () => mergeCatalogDeals(manualProducts, ALL_DEALS),
-    [manualProducts]
+    () => (dbStatus === 'loading' ? [] : selectCatalogDealsSource(liveProducts, ALL_DEALS)),
+    [dbStatus, liveProducts]
   );
 
   // Filtrar ofertas aplicables al país actual (locales + campañas globales)
@@ -131,20 +149,13 @@ export default function HotDealsGrid({
     [countryDeals, countryIso]
   );
 
-  // Filtrado de productos según categoría seleccionada y búsqueda del Hero
+  // Filtrado de productos según categoría seleccionada y búsqueda del Hero en el idioma activo
   const filteredDeals = useMemo(() => {
     const base = activeCategory === 'all'
       ? countryDeals
       : countryDeals.filter((d) => d.category === activeCategory);
-    const q = String(searchQuery || '').trim().toLowerCase();
-    if (!q) return base;
-    return base.filter((d) =>
-      String(d['Product Desc'] || '').toLowerCase().includes(q) ||
-      String(d.category || '').toLowerCase().includes(q) ||
-      String(d.categoryLabel || '').toLowerCase().includes(q) ||
-      String(d.ProductId || '').toLowerCase().includes(q)
-    );
-  }, [activeCategory, countryDeals, searchQuery]);
+    return filterDealsByLocalizedQuery(base, searchQuery, localeConfig.lang);
+  }, [activeCategory, countryDeals, searchQuery, localeConfig.lang]);
 
   const totalPages = Math.max(1, Math.ceil(filteredDeals.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -193,6 +204,22 @@ export default function HotDealsGrid({
 
   // Si el usuario está en Temu, no mostrar productos de AliExpress (evaluado después de todos los hooks)
   if (storeFilter === 'temu') return null;
+  if (dbStatus === 'loading') {
+    return (
+      <section id="catalogo-ofertas" aria-label="AliExpress Deals" aria-busy="true" className="w-full max-w-full min-w-0">
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 w-full">
+          {Array.from({ length: 10 }).map((_, idx) => (
+            <div key={idx} className="overflow-hidden rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-3 space-y-2.5 animate-pulse">
+              <div className="aspect-square w-full rounded-xl bg-[#EFE8DC]" />
+              <div className="h-3.5 w-4/5 rounded bg-[#EFE8DC]" />
+              <div className="h-3.5 w-2/3 rounded bg-[#EFE8DC]" />
+              <div className="h-8 w-full rounded-xl bg-[#EFE8DC]" />
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
   if (countryDeals.length === 0) return null;
 
   return (
@@ -336,7 +363,7 @@ export default function HotDealsGrid({
           {displayedDeals.map((deal) => {
             const pid = deal.ProductId;
             const img = deal['Image Url'];
-            const desc = deal['Product Desc'];
+            const desc = resolveLocalizedProductTitle(deal, localeConfig.lang);
             const originPrice = deal['Origin Price'];
             const discountPrice = deal['Discount Price'];
             const discountPct = deal['Discount'];

@@ -4,7 +4,7 @@
 -- =========================================================================
 */
 import pg from 'pg';
-import { mapDbProductToCatalogDeal } from '../utils/manualCatalog.js';
+import { mapDbProductToCatalogDeal, normalizeTitleI18n } from '../utils/manualCatalog.js';
 const { Pool } = pg;
 
 let pool = null;
@@ -206,6 +206,7 @@ export async function ensureProductsSchema(poolOverride = null) {
         product_id VARCHAR(80) NOT NULL,
         store VARCHAR(20) NOT NULL DEFAULT 'aliexpress',
         title TEXT NOT NULL,
+        title_i18n JSONB NOT NULL DEFAULT '{}'::jsonb,
         tracking_url TEXT NOT NULL,
         image_url TEXT NOT NULL,
         origin_price VARCHAR(40),
@@ -220,6 +221,9 @@ export async function ensureProductsSchema(poolOverride = null) {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+
+      ALTER TABLE public.cuponestech_products
+        ADD COLUMN IF NOT EXISTS title_i18n JSONB NOT NULL DEFAULT '{}'::jsonb;
 
       CREATE INDEX IF NOT EXISTS idx_products_active_created
         ON public.cuponestech_products (is_active, created_at DESC);
@@ -286,17 +290,18 @@ export async function upsertProductToDB(product, poolOverride = null) {
   if (!p) throw new Error('DATABASE_URL no configurada');
 
   await ensureProductsSchema(p);
+  const titleI18n = normalizeTitleI18n(product.titleI18n || product.title_i18n);
 
   const sql = `
     INSERT INTO public.cuponestech_products (
       id, product_id, store, title, tracking_url, image_url,
       origin_price, discount_price, discount, currency,
-      category, category_label, countries, source_origin,
+      category, category_label, countries, source_origin, title_i18n,
       is_active, updated_at
     ) VALUES (
       $1, $2, $3, $4, $5, $6,
       $7, $8, $9, $10,
-      $11, $12, $13, $14,
+      $11, $12, $13, $14, $15::jsonb,
       true, NOW()
     )
     ON CONFLICT (id) DO UPDATE SET
@@ -313,6 +318,7 @@ export async function upsertProductToDB(product, poolOverride = null) {
       category_label = EXCLUDED.category_label,
       countries = EXCLUDED.countries,
       source_origin = EXCLUDED.source_origin,
+      title_i18n = COALESCE(public.cuponestech_products.title_i18n, '{}'::jsonb) || EXCLUDED.title_i18n,
       is_active = true,
       updated_at = NOW()
     RETURNING *;
@@ -332,7 +338,8 @@ export async function upsertProductToDB(product, poolOverride = null) {
     product.category,
     product.categoryLabel || product.category,
     Array.isArray(product.countries) && product.countries.length ? product.countries : ['global'],
-    product.sourceOrigin || 'sitestripe_manual'
+    product.sourceOrigin || 'sitestripe_manual',
+    JSON.stringify(titleI18n)
   ];
 
   const res = await p.query(sql, values);
@@ -360,7 +367,7 @@ export async function getActiveProductsRawFromDB(limit = 500, poolOverride = nul
 
   await ensureProductsSchema(p);
   const res = await p.query(
-    `SELECT id, product_id, origin_price, discount_price, discount, currency, tracking_url, image_url, source_origin
+    `SELECT id, product_id, title, title_i18n, origin_price, discount_price, discount, currency, tracking_url, image_url, source_origin
      FROM public.cuponestech_products
      WHERE is_active = true
      ORDER BY updated_at ASC
@@ -368,6 +375,28 @@ export async function getActiveProductsRawFromDB(limit = 500, poolOverride = nul
     [Math.min(Math.max(Number(limit) || 500, 1), 1000)]
   );
   return res.rows;
+}
+
+export async function updateProductTitlesInDB(
+  { id, titleI18n = {}, title = '' },
+  poolOverride = null
+) {
+  const p = poolOverride || getPool();
+  if (!p) throw new Error('DATABASE_URL no configurada');
+
+  await ensureProductsSchema(p);
+  const cleanMap = normalizeTitleI18n(titleI18n);
+  const cleanTitle = String(title || '').trim();
+  const res = await p.query(
+    `UPDATE public.cuponestech_products
+     SET title_i18n = COALESCE(title_i18n, '{}'::jsonb) || $2::jsonb,
+         title = CASE WHEN COALESCE(TRIM(title), '') = '' AND NULLIF($3, '') IS NOT NULL THEN $3 ELSE title END,
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, title_i18n`,
+    [String(id), JSON.stringify(cleanMap), cleanTitle]
+  );
+  return res.rows[0] || null;
 }
 
 export async function updateProductPricingInDB(

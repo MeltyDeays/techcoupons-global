@@ -21,6 +21,7 @@ import {
   getSectionText,
   getLocalizedCountryName
 } from '../src/data/multilingualSections.js';
+import { resolveLocalizedProductTitle } from '../src/utils/manualCatalog.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,7 +60,7 @@ function getAllRouteDescriptors() {
   return routes;
 }
 
-function buildStaticBodyMarkup(localeConfig, route, coupons) {
+function buildStaticBodyMarkup(localeConfig, route, coupons, options = {}) {
   const { dict } = localeConfig;
   const ui = getSectionText(localeConfig.lang);
   const displayCountry = getLocalizedCountryName(localeConfig, localeConfig.lang);
@@ -130,19 +131,21 @@ function buildStaticBodyMarkup(localeConfig, route, coupons) {
   if (isCatalogRoute && route.type !== 'temu' && route.storeFilter !== 'temu') {
     const staticDeals = getCatalogDealsForMarket(localeConfig, {
       categorySlug: route.type === 'category' ? route.slug : null,
-      limit: 16
+      limit: 16,
+      liveDeals: options?.liveDeals || null
     });
     if (staticDeals.length > 0) {
       const dealsCards = staticDeals
         .map((d) => {
+          const localizedTitle = resolveLocalizedProductTitle(d, localeConfig.lang);
           const codeEndMs = d['Code End Time'] ? new Date(d['Code End Time']).getTime() : NaN;
           const activeCode = d['Code Name'] && (!codeEndMs || Number.isNaN(codeEndMs) || codeEndMs >= Date.now())
             ? d['Code Name']
             : '';
           return `
         <article class="deal-static-card">
-          <img src="${escapeHtml(d['Image Url'])}" alt="${escapeHtml(d['Product Desc'])}" loading="lazy" />
-          <h3>${escapeHtml(d['Product Desc'])}</h3>
+          <img src="${escapeHtml(d['Image Url'])}" alt="${escapeHtml(localizedTitle)}" loading="lazy" />
+          <h3>${escapeHtml(localizedTitle)}</h3>
           <p>${escapeHtml(d['Discount Price'] || '')}${d['Origin Price'] ? ` <s>${escapeHtml(d['Origin Price'])}</s>` : ''}${d.Discount ? ` (${escapeHtml(d.Discount)} OFF)` : ''}</p>
           <p class="deal-badge">${escapeHtml(localeConfig.lang === 'es' ? 'Oferta de producto, sin código' : 'Product deal, no code required')}</p>
           <a href="${escapeHtml(d['Promotion Url'] || 'https://s.click.aliexpress.com/e/_c3mBZjPN')}" rel="noopener sponsored">${escapeHtml(dict.btnGoStore)}</a>
@@ -376,7 +379,9 @@ function buildLocalizedHtml(
     `<meta name="twitter:description" content="${escapeHtml(pageDesc)}" data-dynamic-og="true" />`
   ].join('\n    ');
 
-  const schemas = buildStructuredData(localeConfig, coupons, canonicalUrl, route);
+  const schemas = buildStructuredData(localeConfig, coupons, canonicalUrl, route, [], {
+    liveDeals: options?.liveDeals || null
+  });
   const schemaScripts = schemas
     .map((s) => `<script type="application/ld+json" data-dynamic-schema="true">${JSON.stringify(s)}</script>`)
     .join('\n    ');
@@ -395,7 +400,7 @@ function buildLocalizedHtml(
   const headInjection = [canonicalTag, robotsTag, keywordsTag, ogTags, hreflangTags, xDefaultTag, schemaScripts, ssrStateScript]
     .filter(Boolean)
     .join('\n    ');
-  const staticBody = buildStaticBodyMarkup(localeConfig, route, coupons);
+  const staticBody = buildStaticBodyMarkup(localeConfig, route, coupons, options);
 
   return templateHtml
     .replace(/<html lang="[^"]*" dir="[^"]*">/, `<html lang="${localeConfig.code}" dir="${localeConfig.rtl ? 'rtl' : 'ltr'}">`)
@@ -526,13 +531,19 @@ async function runPrerenderAndSitemap() {
   }
 
   let dbCoupons = [];
+  let dbProducts = [];
   if (process.env.DATABASE_URL) {
     try {
-      const { getActiveCouponsFromDB } = await import('../src/data/dbClient.js');
-      dbCoupons = await getActiveCouponsFromDB({ limit: 1000 });
-      console.log(`[SSG] Conectado a Supabase: ${dbCoupons.length} cupones activos cargados para prerenderizado.`);
+      const { getActiveCouponsFromDB, getActiveProductsFromDB } = await import('../src/data/dbClient.js');
+      [dbCoupons, dbProducts] = await Promise.all([
+        getActiveCouponsFromDB({ limit: 1000 }),
+        getActiveProductsFromDB({ limit: 500 })
+      ]);
+      console.log(`[SSG] Conectado a Supabase: ${dbCoupons.length} cupones activos y ${dbProducts.length} productos activos cargados para prerenderizado.`);
     } catch (e) {
       console.warn('[SSG] Fallo consultando Supabase, usando fallback local:', e.message);
+      dbCoupons = [];
+      dbProducts = [];
     }
   }
 
@@ -561,7 +572,9 @@ async function runPrerenderAndSitemap() {
     const routeMeta = getRouteSeoMeta(route.type);
     for (const { localeConfig, coupons, policy } of entries) {
       const routeSuffix = getRouteSuffixForLocale(route, localeConfig);
-      const localizedHtml = buildLocalizedHtml(templateHtml, localeConfig, route, coupons, policy, defaultLocObj);
+      const localizedHtml = buildLocalizedHtml(templateHtml, localeConfig, route, coupons, policy, defaultLocObj, {
+        liveDeals: dbProducts
+      });
 
       const relativeFolder = path.join(localeConfig.code, routeSuffix.replace(/^\//, ''));
       const targetFolder = path.join(DIST_DIR, relativeFolder);
@@ -595,7 +608,8 @@ async function runPrerenderAndSitemap() {
     { type: 'home', storeFilter: null },
     rootCoupons,
     rootPolicy,
-    defaultLocObj
+    defaultLocObj,
+    { liveDeals: dbProducts }
   );
   fs.writeFileSync(path.join(DIST_DIR, 'index.html'), rootHtml, 'utf-8');
   generatedCount++;

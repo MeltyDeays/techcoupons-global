@@ -15,6 +15,7 @@ import {
   normalizeAliExpressApiProduct
 } from '../src/data/affiliateClients.js';
 import { upsertProductToDB } from '../src/data/dbClient.js';
+import { enrichProductsWithLocalizedTitles } from '../src/data/productLocalization.js';
 import { scoreGamingProduct } from './sync-gaming-catalog.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -222,7 +223,9 @@ export async function curateAllCategoriesCatalog({
   trackingId = 'default',
   specs = CURATED_CATEGORY_SPECS,
   searchFn = searchAliExpressProducts,
-  concurrency = 3
+  concurrency = 3,
+  localize = false,
+  deps = {}
 } = {}) {
   const seenIds = new Set();
   const seenSignatures = new Set();
@@ -321,7 +324,16 @@ export async function curateAllCategoriesCatalog({
     });
   }
 
-  return { curated, categoryStats };
+  const finalCurated = localize && curated.length > 0
+    ? await (deps.enrichProductsWithLocalizedTitles || enrichProductsWithLocalizedTitles)(curated, {
+        appKey,
+        appSecret,
+        trackingId,
+        deps
+      })
+    : curated;
+
+  return { curated: finalCurated, categoryStats };
 }
 
 async function main() {
@@ -339,7 +351,8 @@ async function main() {
   const { curated, categoryStats } = await curateAllCategoriesCatalog({
     appKey,
     appSecret,
-    trackingId
+    trackingId,
+    localize: saveToDb
   });
 
   let inserted = 0;

@@ -12,7 +12,12 @@ import {
   getCustomCategoriesFromDB,
   upsertCategoryToDB
 } from '../src/data/dbClient.js';
-import { normalizeManualProductPayload } from '../src/utils/manualCatalog.js';
+import { normalizeManualProductPayload, normalizeTitleI18n } from '../src/utils/manualCatalog.js';
+import {
+  isNumericAliExpressId,
+  fetchLocalizedTitlesForProducts,
+  translateTitleFallbackWithOmniRoute
+} from '../src/data/productLocalization.js';
 import {
   isAuthorizedWithAdminSecret,
   isAdminSecretMissingInProd,
@@ -36,12 +41,68 @@ function parseJsonBody(rawBody) {
   return {};
 }
 
+export async function enrichSingleManualProduct(product, deps = {}) {
+  if (!product || typeof product !== 'object') return product;
+  const existing = normalizeTitleI18n(product.titleI18n || product.title_i18n);
+  const appKey = deps.appKey ?? process.env.ALI_APP_KEY ?? '';
+  const appSecret = deps.appSecret ?? process.env.ALI_APP_SECRET ?? '';
+  const trackingId = deps.trackingId ?? process.env.ALI_TRACKING_ID ?? 'default';
+  const omnirouteApiKey = deps.omnirouteApiKey ?? process.env.OMNIROUTE_API_KEY ?? '';
+
+  const fetchTitlesFn = deps.fetchLocalizedTitlesForProducts || fetchLocalizedTitlesForProducts;
+  const translateFn = deps.translateTitleFallbackWithOmniRoute || translateTitleFallbackWithOmniRoute;
+  const timeoutMs = Math.max(500, Number(deps.enrichmentTimeoutMs) || 5500);
+
+  let enrichedMap = {};
+  let timer = null;
+  try {
+    const workPromise = (async () => {
+      if (isNumericAliExpressId(product.productId) && appKey && appSecret) {
+        const map = await fetchTitlesFn({
+          productIds: [product.productId],
+          appKey,
+          appSecret,
+          trackingId,
+          delayMs: 80,
+          maxRetries: 1
+        });
+        if (map instanceof Map) {
+          return normalizeTitleI18n(map.get(String(product.productId)));
+        }
+      } else if (!isNumericAliExpressId(product.productId) && omnirouteApiKey && product.title) {
+        return await translateFn({
+          title: product.title,
+          sourceLang: 'es',
+          omnirouteApiKey
+        });
+      }
+      return {};
+    })();
+
+    const timeoutPromise = new Promise((resolve) => {
+      timer = setTimeout(() => resolve({}), timeoutMs);
+    });
+
+    enrichedMap = await Promise.race([workPromise, timeoutPromise]);
+  } catch {
+    enrichedMap = {};
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+
+  return {
+    ...product,
+    titleI18n: { ...enrichedMap, ...existing }
+  };
+}
+
 export function createProductsHandler(deps = {}) {
   const getProducts = deps.getActiveProductsFromDB || getActiveProductsFromDB;
   const upsertProduct = deps.upsertProductToDB || upsertProductToDB;
   const deleteProduct = deps.deleteProductFromDB || deleteProductFromDB;
   const getCategories = deps.getCustomCategoriesFromDB || getCustomCategoriesFromDB;
   const upsertCategory = deps.upsertCategoryToDB || upsertCategoryToDB;
+  const enrichProduct = deps.enrichSingleManualProduct || ((prod) => enrichSingleManualProduct(prod, deps));
   const isDbConfigured = deps.isDbConfigured || (() => Boolean(process.env.DATABASE_URL));
 
   return async function handler(req, res) {
@@ -119,7 +180,8 @@ export function createProductsHandler(deps = {}) {
           }
         }
 
-        const savedProduct = await upsertProduct(normalized.product);
+        const enrichedProduct = await enrichProduct(normalized.product);
+        const savedProduct = await upsertProduct(enrichedProduct);
         return res.status(201).json({
           ok: true,
           product: savedProduct,

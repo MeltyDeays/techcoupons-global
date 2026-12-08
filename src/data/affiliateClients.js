@@ -371,6 +371,15 @@ export async function fetchAliExpressProductDetailsBatch({
     { appKey, appSecret, trackingId }
   );
 
+  if (data?.error_response) {
+    return {
+      ok: false,
+      respCode: data.error_response.code,
+      respMsg: data.error_response.msg || data.error_response.sub_msg || 'AliExpress error_response',
+      products: []
+    };
+  }
+
   const resp = data?.aliexpress_affiliate_productdetail_get_response?.resp_result;
   const ok = Number(resp?.resp_code) === 200;
   const rawList = resp?.result?.products?.product || [];
@@ -649,8 +658,8 @@ export async function fetchAliExpressMultiCountryDeals({
 }
 
 /**
- * TEMU AFFILIATE ADAPTER (Standby / Admitad / Directo)
- * ---------------------------------------------------
+ * TEMU AFFILIATE ADAPTER (Standby / Admitad / Takeads / Directo)
+ * -------------------------------------------------------------
  * Resuelve de forma segura la configuración de Temu desde variables de entorno
  * (sin credenciales hardcodeadas) y normaliza ofertas/cupones cuando hay red activa.
  */
@@ -660,6 +669,10 @@ export function getTemuIntegrationConfig(env = process.env) {
   const admitadCampaignId = String(safeEnv.ADMITAD_TEMU_CAMPAIGN_ID || '').trim();
   const baseTrackingUrl = String(safeEnv.TEMU_BASE_TRACKING_URL || safeEnv.VITE_TEMU_BASE_TRACKING_URL || '').trim();
   const affiliateId = String(safeEnv.TEMU_AFFILIATE_ID || '').trim();
+  const takeadsPlatformId = String(safeEnv.TAKEADS_PLATFORM_ID || '').trim();
+  const takeadsPublicKey = String(safeEnv.TAKEADS_PUBLIC_KEY || '').trim();
+  const takeadsAccountPublicKey = String(safeEnv.TAKEADS_ACCOUNT_PUBLIC_KEY || '').trim();
+  const hasTakeadsCredentials = Boolean(takeadsPublicKey);
   const hasDirectCredentials = Boolean(
     String(safeEnv.TEMU_API_KEY || '').trim() &&
     String(safeEnv.TEMU_API_SECRET || '').trim() &&
@@ -671,10 +684,10 @@ export function getTemuIntegrationConfig(env = process.env) {
     String(safeEnv.ADMITAD_COUPONS_XML_URL || '').trim()
   );
   const hasAdmitadCampaign = Boolean(admitadCampaignId && hasAdmitadAuth);
-  const configured = Boolean(hasDirectCredentials || hasAdmitadCampaign || baseTrackingUrl);
+  const configured = Boolean(hasDirectCredentials || hasAdmitadCampaign || hasTakeadsCredentials || baseTrackingUrl);
   const status = !configured
     ? 'STANDBY'
-    : (hasDirectCredentials || hasAdmitadCampaign)
+    : (hasDirectCredentials || hasAdmitadCampaign || hasTakeadsCredentials)
       ? 'READY'
       : 'TRACKING_ONLY';
 
@@ -685,6 +698,10 @@ export function getTemuIntegrationConfig(env = process.env) {
     admitadCampaignId,
     baseTrackingUrl,
     affiliateId,
+    takeadsPlatformId,
+    takeadsPublicKey,
+    takeadsAccountPublicKey,
+    hasTakeadsCredentials,
     hasDirectCredentials,
     hasAdmitadCampaign
   };
@@ -698,13 +715,133 @@ function isTemuCouponRecord(item, admitadCampaignId = '') {
   const hay = [
     item.advcampaign_name,
     item.campaign?.name,
+    item.merchantName,
+    item.merchant?.name,
+    item.merchantDomain,
+    item.name,
+    item.title,
     item.goto_link,
+    item.trackingLink,
     item.sourceUrl,
-    item.affiliateLink
+    item.affiliateLink,
+    item.url
   ]
     .filter(Boolean)
     .join(' ');
   return /\btemu\b/i.test(hay);
+}
+
+function normalizeTakeadsTemuCoupon(item, fallbackTrackingUrl = '') {
+  const titleText = String(item.name || item.title || 'Temu Verified Offer').trim();
+  const descText = String(item.description || '').trim();
+  const code = String(item.code || item.promocode || item.promoCode || '').trim();
+  const hasCartCode = /^[A-Za-z0-9_-]{4,24}$/.test(code) && !/^(not[\s_]?required)$/i.test(code);
+  const combined = `${titleText} ${descText}`;
+
+  const pctMatch = combined.match(/(\d+(?:[.,]\d+)?)\s*%/);
+  const fixedMatch = combined.match(/(?:\$|USD|€|EUR|£|GBP)\s*(\d+(?:[.,]\d+)?)/i);
+  let discountType = 'percent';
+  let discountValue = 10;
+  if (pctMatch) {
+    discountType = 'percent';
+    discountValue = Math.min(100, Math.max(1, Number(pctMatch[1].replace(',', '.')) || 10));
+  } else if (fixedMatch) {
+    discountType = 'fixed';
+    discountValue = Math.max(1, Number(fixedMatch[1].replace(',', '.')) || 10);
+  } else if (Number(item.discountValue) > 0) {
+    discountType = item.discountType === 'fixed' ? 'fixed' : 'percent';
+    discountValue = Number(item.discountValue);
+  }
+
+  const nowIso = new Date().toISOString();
+  const validFromRaw = item.startDate || item.validFrom || item.date_start;
+  const validUntilRaw = item.endDate || item.validUntil || item.date_end;
+  const validFrom = validFromRaw && !Number.isNaN(new Date(validFromRaw).getTime())
+    ? new Date(validFromRaw).toISOString()
+    : nowIso;
+  const validUntil = validUntilRaw && !Number.isNaN(new Date(validUntilRaw).getTime())
+    ? new Date(validUntilRaw).toISOString()
+    : new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+
+  const rawCountries = Array.isArray(item.countries)
+    ? item.countries
+    : Array.isArray(item.countryCodes)
+      ? item.countryCodes
+      : [];
+  const countries = rawCountries.length
+    ? [...new Set(rawCountries.map((c) => String(c).trim().toLowerCase()).filter(Boolean))]
+    : ['global'];
+
+  const rawLink = String(item.trackingLink || item.trackingUrl || item.url || fallbackTrackingUrl || 'https://www.temu.com').trim();
+  const safeHttps = /^https:\/\//i.test(rawLink) ? rawLink : 'https://www.temu.com';
+  const rawCurrency = String(item.currency || 'USD').trim().toUpperCase();
+  const currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : 'USD';
+
+  return {
+    id: `temu-takeads-${item.id || code || 'offer'}`,
+    store: 'temu',
+    code: hasCartCode ? code : '',
+    couponScope: hasCartCode ? 'cart' : 'campaign',
+    sourceOrigin: 'takeads',
+    countries,
+    userType: /\b(new user|first order|nuevo usuario|primera compra)\b/i.test(combined) ? 'new' : 'all',
+    currency,
+    discountType,
+    discountValue,
+    maxDiscount: null,
+    minSpend: Number(item.minSpend || 0) >= 0 ? Number(item.minSpend || 0) : 0,
+    validFrom,
+    validUntil,
+    channel: /\bapp only\b/i.test(combined) ? 'app' : 'both',
+    sourceUrl: safeHttps,
+    lastVerifiedAt: nowIso,
+    affiliateUrl: safeHttps,
+    category: null,
+    title: {
+      es: titleText,
+      en: titleText
+    },
+    notes: descText ? { es: descText, en: descText } : undefined
+  };
+}
+
+export async function fetchTakeadsTemuCoupons({
+  publicKey,
+  platformId = '',
+  trackingUrl = '',
+  fetchImpl = fetch
+} = {}) {
+  const token = String(publicKey || '').trim();
+  if (!token) return { status: 'STANDBY', coupons: [] };
+
+  const params = new URLSearchParams({ limit: '100' });
+  if (platformId) params.set('platformId', String(platformId).trim());
+  const endpoint = `https://api.takeads.com/v1/product/monetize-api/v1/coupon?${params.toString()}`;
+
+  const res = await fetchImpl(endpoint, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json'
+    }
+  });
+
+  if (res.status === 401 || res.status === 403) {
+    return { status: 'PENDING_MODERATION', coupons: [] };
+  }
+  if (!res.ok) {
+    throw new Error(`Takeads HTTP ${res.status}`);
+  }
+
+  const payload = await res.json();
+  const list = Array.isArray(payload?.data) ? payload.data : (Array.isArray(payload) ? payload : []);
+  const temuCoupons = list
+    .filter((item) => isTemuCouponRecord(item))
+    .map((item) => normalizeTakeadsTemuCoupon(item, trackingUrl));
+
+  return {
+    status: 'CONNECTED',
+    coupons: temuCoupons
+  };
 }
 
 export async function fetchTemuAffiliateOffers(env = process.env, deps = {}) {
@@ -717,6 +854,27 @@ export async function fetchTemuAffiliateOffers(env = process.env, deps = {}) {
       campaignId: null,
       trackingUrl: '',
       coupons: [],
+      offers: []
+    };
+  }
+
+  const useTakeads = config.hasTakeadsCredentials && (config.source === 'takeads' || !config.hasAdmitadCampaign);
+  if (useTakeads) {
+    const takeadsRes = typeof deps.fetchTakeadsCoupons === 'function'
+      ? await deps.fetchTakeadsCoupons(config)
+      : await fetchTakeadsTemuCoupons({
+          publicKey: config.takeadsPublicKey,
+          platformId: config.takeadsPlatformId,
+          trackingUrl: config.baseTrackingUrl,
+          fetchImpl: deps.fetchImpl
+        });
+    return {
+      status: takeadsRes.status || 'CONNECTED',
+      configured: true,
+      source: 'takeads',
+      campaignId: config.takeadsPlatformId || null,
+      trackingUrl: config.baseTrackingUrl,
+      coupons: Array.isArray(takeadsRes?.coupons) ? takeadsRes.coupons : [],
       offers: []
     };
   }
@@ -762,7 +920,7 @@ export async function fetchTemuAffiliateOffers(env = process.env, deps = {}) {
     status: config.status,
     configured: true,
     source: config.source,
-    campaignId: config.admitadCampaignId || null,
+    campaignId: config.admitadCampaignId || config.takeadsPlatformId || null,
     trackingUrl: config.baseTrackingUrl,
     coupons: [],
     offers: []
