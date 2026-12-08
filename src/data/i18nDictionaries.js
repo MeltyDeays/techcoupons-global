@@ -973,12 +973,29 @@ export const LANGUAGE_PACKS = {
   ...EXTRA_NATIONAL_LANGUAGE_PACKS
 };
 
-// Inject full 11-category dictionaries and normalize contact email across all 27 language packs
+// Inject full 11-category dictionaries, normalize contact email, add Impressum title, and include Takeads in disclosures across all 27 language packs
+const IMPRESSUM_TITLES = {
+  en: 'Impressum (Legal Notice)',
+  es: 'Impressum (Aviso Legal)',
+  de: 'Impressum'
+};
+
 for (const [langKey, pack] of Object.entries(LANGUAGE_PACKS)) {
   if (FULL_CATEGORIES_BY_LANG[langKey]) {
     pack.categories = { ...FULL_CATEGORIES_BY_LANG[langKey] };
   }
-  if (pack.legal?.contactBody) {
-    pack.legal.contactBody = pack.legal.contactBody.replace(/compliance@tudominio\.xyz/g, 'contacto@cuponestech.tech');
+  if (pack.disclosure) {
+    pack.disclosure = pack.disclosure.replace(/Admitad \/ AliExpress Portals/g, 'Takeads / Admitad / AliExpress Portals');
+  }
+  if (pack.legal) {
+    if (!pack.legal.impressumTitle) {
+      pack.legal.impressumTitle = IMPRESSUM_TITLES[langKey] || 'Impressum';
+    }
+    if (pack.legal.contactBody) {
+      pack.legal.contactBody = pack.legal.contactBody.replace(
+        /compliance@tudominio\.xyz|contacto@cuponestech\.tech/g,
+        AFFILIATE_CONFIG.contactEmail
+      );
+    }
   }
 }

@@ -742,9 +742,10 @@ export function buildRouteSeoMeta(localeConfig, route = { type: 'home', storeFil
     description = isCustomLangPack
       ? p.faqDesc(displayCountry, localeConfig.currencyCode)
       : `FAQ — ${displayCountry} (${localeConfig.currencyCode}): ${dict.heroSubtitle}`;
-  } else if (['privacy', 'terms', 'about', 'contact'].includes(type)) {
+  } else if (['privacy', 'impressum', 'terms', 'about', 'contact'].includes(type)) {
     const legalTitleMap = {
       privacy: dict.legal?.privacyTitle,
+      impressum: dict.legal?.impressumTitle || 'Impressum',
       terms: dict.legal?.termsTitle,
       about: dict.legal?.aboutTitle,
       contact: dict.legal?.contactTitle
@@ -801,9 +802,10 @@ function buildAutoBreadcrumbs(localeConfig, canonicalUrl, route = {}) {
     items.push({ name: ui.navGuides, item: canonicalUrl });
   } else if (type === 'faq') {
     items.push({ name: ui.navFaq || 'FAQ', item: canonicalUrl });
-  } else if (['privacy', 'terms', 'about', 'contact'].includes(type)) {
+  } else if (['privacy', 'impressum', 'terms', 'about', 'contact'].includes(type)) {
     const map = {
       privacy: localeConfig.dict.legal?.privacyTitle,
+      impressum: localeConfig.dict.legal?.impressumTitle || 'Impressum',
       terms: localeConfig.dict.legal?.termsTitle,
       about: localeConfig.dict.legal?.aboutTitle,
       contact: localeConfig.dict.legal?.contactTitle
@@ -1087,7 +1089,7 @@ export function buildStructuredData(localeConfig, coupons, canonicalUrl, pageTyp
 
 const INDEX_ROBOTS_CONTENT = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 const NOINDEX_ROBOTS_CONTENT = 'noindex, follow';
-const PRUNED_LEGAL_TYPES = new Set(['privacy', 'terms', 'about', 'contact', 'faq']);
+const PRUNED_LEGAL_TYPES = new Set(['privacy', 'impressum', 'terms', 'about', 'contact', 'faq']);
 
 export function getRouteSuffixForLocale(route = { type: 'home', storeFilter: null, slug: null }, localeConfig = LOCALE_MAP[DEFAULT_LOCALE]) {
   const normRoute = typeof route === 'string'
@@ -1100,6 +1102,7 @@ export function getRouteSuffixForLocale(route = { type: 'home', storeFilter: nul
   if (normRoute.type === 'dynamics') return `/${slugs.dynamics}`;
   if (normRoute.type === 'guides') return `/${slugs.guides}`;
   if (normRoute.type === 'privacy') return `/${slugs.privacy}`;
+  if (normRoute.type === 'impressum') return `/${slugs.impressum || 'impressum'}`;
   if (normRoute.type === 'terms') return `/${slugs.terms}`;
   if (normRoute.type === 'about') return `/${slugs.about}`;
   if (normRoute.type === 'contact') return `/${slugs.contact}`;

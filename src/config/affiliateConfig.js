@@ -20,8 +20,23 @@ export const AFFILIATE_CONFIG = {
   // 1. Dominio real obtenido con GitHub Student Developer Pack (ej. "https://cuponestech.tech")
   siteDomain: 'https://cuponestech.tech',
 
-  // 2. Correo de contacto visible en páginas legales (/privacy, /contact)
-  contactEmail: 'contacto@cuponestech.tech',
+  // 2. Correo de contacto visible en páginas legales (/privacy, /impressum, /contact)
+  contactEmail: 'evertz2lopeztorrez@gmail.com',
+
+  // 2b. Titular legal y datos de operador para Privacy Policy & Impressum
+  legalOperator: {
+    name: 'Evertz David López Torrez',
+    platformName: 'CuponesTech',
+    addressLine1: 'Del Barrio Padre Miguel 1C. Oeste, 2C. Sur',
+    city: 'Juigalpa, Chontales',
+    postalCode: '55000',
+    country: 'Nicaragua',
+    email: 'evertz2lopeztorrez@gmail.com',
+    phone: '+505 5843 8412',
+    phoneHref: '+50558438412',
+    website: 'https://cuponestech.tech',
+    lastUpdated: '2026-12-08'
+  },
 
   // 3. Red intermediaria CPA para Temu (ej. Admitad / Takeads / Impact)
   // Se lee automáticamente desde VITE_TEMU_BASE_TRACKING_URL en .env / Vercel (sin secretos en código)

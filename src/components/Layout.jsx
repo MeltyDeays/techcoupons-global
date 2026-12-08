@@ -121,6 +121,7 @@ export default function Layout({
   const dynamicsUrl = getLocalizedPath(localeConfig, 'dynamics');
   const guidesUrl = getLocalizedPath(localeConfig, 'guides');
   const privacyUrl = getLocalizedPath(localeConfig, 'privacy');
+  const impressumUrl = getLocalizedPath(localeConfig, 'impressum');
   const termsUrl = getLocalizedPath(localeConfig, 'terms');
   const aboutUrl = getLocalizedPath(localeConfig, 'about');
   const contactUrl = getLocalizedPath(localeConfig, 'contact');
@@ -648,6 +649,15 @@ export default function Layout({
                   className="flex items-center justify-between rounded-xl px-3 py-2 font-semibold text-[#574B40] bg-[#F6F2EA] hover:bg-[#ECE5D8] hover:text-[#1F1B18] transition focus:outline-none"
                 >
                   <span className="truncate">{dict.legal.privacyTitle}</span>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#7A6B5E]" />
+                </Link>
+
+                <Link
+                  to={impressumUrl}
+                  onClick={handleScrollTopClick}
+                  className="flex items-center justify-between rounded-xl px-3 py-2 font-semibold text-[#574B40] bg-[#F6F2EA] hover:bg-[#ECE5D8] hover:text-[#1F1B18] transition focus:outline-none"
+                >
+                  <span className="truncate">{dict.legal.impressumTitle || 'Impressum'}</span>
                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#7A6B5E]" />
                 </Link>
 

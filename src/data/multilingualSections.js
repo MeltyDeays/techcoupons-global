@@ -195,7 +195,7 @@ export const SECTION_I18N = {
     navAli: 'AliExpress',
     navDynamics: 'Dinámicas y Minijuegos',
     navGuides: 'Guía y Ajuste de Precio',
-    disclosureShort: 'Transparencia: Recibimos comisión por compras calificadas (Admitad / AliExpress Portals) sin costo adicional para ti.',
+    disclosureShort: 'Transparencia: Recibimos comisión por compras calificadas (Takeads / Admitad / AliExpress Portals) sin costo adicional para ti.',
     disclosureBadge: 'Aviso de Afiliación',
     searchPlaceholder: (curr) => `Buscar cupón: ropa, zapatos, hogar, belleza, herramientas, juguetes, celulares... (${curr})`,
     storeBadgeTemu: 'CUPÓN TEMU',
@@ -370,7 +370,7 @@ export const SECTION_I18N = {
     navAli: 'AliExpress',
     navDynamics: 'App Mini-Games',
     navGuides: 'Price Adjustment Guide',
-    disclosureShort: 'Disclosure: We may earn a commission on qualifying purchases (Admitad / AliExpress Portals) at no extra cost to you.',
+    disclosureShort: 'Disclosure: We may earn a commission on qualifying purchases (Takeads / Admitad / AliExpress Portals) at no extra cost to you.',
     disclosureBadge: 'Affiliate Disclosure',
     searchPlaceholder: (curr) => `Search coupons: clothing, shoes, home, beauty, tools, toys, phones... (${curr})`,
     storeBadgeTemu: 'TEMU COUPON',
@@ -1002,6 +1002,7 @@ export function getRouteSlugsForLang(lang = 'en') {
   const pack = ROUTE_SLUGS_BY_LANG[lang] || ROUTE_SLUGS_BY_LANG.en;
   return {
     faq: 'faq',
+    impressum: 'impressum',
     ...pack
   };
 }
@@ -1031,6 +1032,8 @@ export function resolvePageKeyFromSlug(rawSlug) {
   if (!rawSlug) return null;
   const clean = rawSlug.toLowerCase();
   if (clean === 'faq') return 'faq';
+  if (clean === 'impressum') return 'impressum';
+  if (clean === 'privacy-policy') return 'privacy';
   for (const map of Object.values(ROUTE_SLUGS_BY_LANG)) {
     for (const [pageKey, val] of Object.entries(map)) {
       if (pageKey !== 'category' && val === clean) return pageKey;

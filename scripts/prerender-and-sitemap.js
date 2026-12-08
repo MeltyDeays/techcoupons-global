@@ -22,6 +22,7 @@ import {
   getLocalizedCountryName
 } from '../src/data/multilingualSections.js';
 import { resolveLocalizedProductTitle } from '../src/utils/manualCatalog.js';
+import { getLegalDocument } from '../src/data/legalContent.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,6 +46,7 @@ function getAllRouteDescriptors() {
     { type: 'dynamics', storeFilter: null },
     { type: 'guides', storeFilter: null },
     { type: 'privacy', storeFilter: null },
+    { type: 'impressum', storeFilter: null },
     { type: 'terms', storeFilter: null },
     { type: 'about', storeFilter: null },
     { type: 'contact', storeFilter: null },
@@ -88,9 +90,10 @@ function buildStaticBodyMarkup(localeConfig, route, coupons, options = {}) {
     const catName = dict.categories[route.slug] || route.slug;
     heading = `${catName} — ${displayCountry} (${localeConfig.currencyCode})`;
   }
-  if (['privacy', 'terms', 'about', 'contact', 'faq'].includes(route.type)) {
+  if (['privacy', 'impressum', 'terms', 'about', 'contact', 'faq'].includes(route.type)) {
     const map = {
       privacy: dict.legal.privacyTitle,
+      impressum: dict.legal.impressumTitle || 'Impressum',
       terms: dict.legal.termsTitle,
       about: dict.legal.aboutTitle,
       contact: dict.legal.contactTitle,
@@ -247,14 +250,50 @@ function buildStaticBodyMarkup(localeConfig, route, coupons, options = {}) {
         ${faqBlock}`;
   } else if (route.type === 'faq') {
     sectionContent = `${faqBlock}\n${guideBlock}`;
-  } else if (['privacy', 'terms', 'about', 'contact'].includes(route.type)) {
-    const bodyMap = {
-      privacy: dict.legal?.privacyBody,
-      terms: dict.legal?.termsBody,
-      about: dict.legal?.aboutBody,
-      contact: dict.legal?.contactBody
-    };
-    sectionContent = `
+  } else if (['privacy', 'impressum', 'terms', 'about', 'contact'].includes(route.type)) {
+    const structuredDoc = getLegalDocument(route.type, localeConfig);
+    if (structuredDoc) {
+      const sectionsHtml = structuredDoc.sections
+        .map((sec) => {
+          const parasHtml = (sec.paragraphs || []).map((p) => `<p>${escapeHtml(p)}</p>`).join('\n          ');
+          const bulletsHtml = sec.bullets?.length
+            ? `<ul>${sec.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>`
+            : '';
+          return `
+        <section class="legal-section">
+          <h2>${escapeHtml(sec.heading)}</h2>
+          ${parasHtml}
+          ${bulletsHtml}
+        </section>`;
+        })
+        .join('\n');
+      sectionContent = `
+        <article class="legal-content">
+          <p class="legal-updated">${escapeHtml(structuredDoc.subtitle)}</p>
+          <p><strong>${escapeHtml(structuredDoc.lastUpdated)}</strong></p>
+          ${structuredDoc.localizedIntro ? `<p>${escapeHtml(structuredDoc.localizedIntro)}</p>` : ''}
+          <div class="legal-operator">
+            <h2>${escapeHtml(structuredDoc.operatorCardTitle)}</h2>
+            <p><strong>${escapeHtml(structuredDoc.operator.name)}</strong> — ${escapeHtml(structuredDoc.operator.platformName)}</p>
+            <p>${escapeHtml(structuredDoc.operator.fullAddress)}</p>
+            <p>Email: <a href="mailto:${escapeHtml(structuredDoc.operator.email)}">${escapeHtml(structuredDoc.operator.email)}</a> | Tel: <a href="tel:${escapeHtml(structuredDoc.operator.phoneHref)}">${escapeHtml(structuredDoc.operator.phone)}</a></p>
+          </div>
+          ${sectionsHtml}
+          <div class="legal-meta">
+            <p><strong>${escapeHtml(ui.regionLabel)}</strong> ${escapeHtml(displayCountry)} (${escapeHtml(localeConfig.code.toUpperCase())})</p>
+            <p><strong>${escapeHtml(ui.currencyLabel)}</strong> ${escapeHtml(localeConfig.currencyCode)} (${escapeHtml(localeConfig.currency)})</p>
+            <p><strong>${escapeHtml(ui.cpaComplianceLabel)}</strong> ${escapeHtml(ui.cpaComplianceText)}</p>
+            <p>${escapeHtml(dict.disclosure)}</p>
+          </div>
+        </article>
+        ${faqBlock}`;
+    } else {
+      const bodyMap = {
+        terms: dict.legal?.termsBody,
+        about: dict.legal?.aboutBody,
+        contact: dict.legal?.contactBody
+      };
+      sectionContent = `
         <article class="legal-content">
           <p>${escapeHtml(bodyMap[route.type] || '')}</p>
           <div class="legal-meta">
@@ -265,6 +304,7 @@ function buildStaticBodyMarkup(localeConfig, route, coupons, options = {}) {
           </div>
         </article>
         ${faqBlock}`;
+    }
   }
 
   const categoriesNavHtml = CATEGORY_SLUGS.map((catSlug) => {
@@ -308,6 +348,7 @@ function buildStaticBodyMarkup(localeConfig, route, coupons, options = {}) {
         <p>${escapeHtml(dict.disclosure)}</p>
         <a href="/${localeConfig.code}/${slugs.faq || 'faq'}">${escapeHtml(ui.navFaq || 'FAQ')}</a> |
         <a href="/${localeConfig.code}/${slugs.privacy}">${escapeHtml(dict.legal.privacyTitle)}</a> |
+        <a href="/${localeConfig.code}/${slugs.impressum || 'impressum'}">${escapeHtml(dict.legal.impressumTitle || 'Impressum')}</a> |
         <a href="/${localeConfig.code}/${slugs.terms}">${escapeHtml(dict.legal.termsTitle)}</a> |
         <a href="/${localeConfig.code}/${slugs.about}">${escapeHtml(dict.legal.aboutTitle)}</a> |
         <a href="/${localeConfig.code}/${slugs.contact}">${escapeHtml(dict.legal.contactTitle)}</a>
@@ -613,6 +654,24 @@ async function runPrerenderAndSitemap() {
   );
   fs.writeFileSync(path.join(DIST_DIR, 'index.html'), rootHtml, 'utf-8');
   generatedCount++;
+
+  // Prerender direct root legal routes (/privacy-policy, /privacy, /impressum) for crawlers and affiliate compliance reviewers
+  const rootLegalPages = [
+    { dir: 'privacy-policy', type: 'privacy' },
+    { dir: 'privacy', type: 'privacy' },
+    { dir: 'impressum', type: 'impressum' }
+  ];
+  for (const { dir, type } of rootLegalPages) {
+    const legalRoute = { type, storeFilter: null };
+    const legalPolicy = resolveRouteSeoPolicy(defaultLocObj, legalRoute);
+    const legalHtml = buildLocalizedHtml(templateHtml, defaultLocObj, legalRoute, [], legalPolicy, defaultLocObj, {
+      liveDeals: dbProducts
+    });
+    const outDir = path.join(DIST_DIR, dir);
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(path.join(outDir, 'index.html'), legalHtml, 'utf-8');
+    generatedCount++;
+  }
 
   const sitemapXml = buildSitemapXml(sitemapRecords, todayIso);
   const sitemapIndexXml = buildSitemapIndexXml(todayIso);

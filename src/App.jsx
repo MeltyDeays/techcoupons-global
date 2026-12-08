@@ -10,6 +10,7 @@ import {
   buildRouteSeoMeta
 } from './config/locales.js';
 import { getCouponsForLocale } from './data/couponsGenerator.js';
+import { getLegalDocument } from './data/legalContent.js';
 import {
   getSectionText,
   getLocalizedPath,
@@ -840,15 +841,15 @@ export function GuidesPage() {
   );
 }
 
-export function LegalPage({ type }) {
+export function LegalPage({ type, isRootLegal = false }) {
   const { locale } = useParams();
   const location = useLocation();
-  if (!LOCALE_MAP[(locale || '').toLowerCase()]) {
+  if (!isRootLegal && !LOCALE_MAP[(locale || '').toLowerCase()]) {
     return <Navigate to={`/${DEFAULT_LOCALE}`} replace />;
   }
-  const localeConfig = getLocaleConfig(locale);
+  const localeConfig = getLocaleConfig(isRootLegal ? DEFAULT_LOCALE : locale);
   const canonicalPath = getLocalizedPath(localeConfig, type);
-  if (location.pathname.toLowerCase() !== canonicalPath.toLowerCase()) {
+  if (!isRootLegal && location.pathname.toLowerCase() !== canonicalPath.toLowerCase()) {
     return <Navigate to={canonicalPath} replace />;
   }
 
@@ -859,9 +860,19 @@ export function LegalPage({ type }) {
 
   const isFaq = type === 'faq';
   const faqMeta = buildRouteSeoMeta(localeConfig, { type: 'faq' });
+  const structuredDoc = getLegalDocument(type, localeConfig);
 
   const contentMap = {
-    privacy: { title: legal.privacyTitle, body: legal.privacyBody, suffix: `/${routeSlugs.privacy}` },
+    privacy: {
+      title: structuredDoc?.title || legal.privacyTitle,
+      body: structuredDoc?.subtitle || legal.privacyBody,
+      suffix: `/${routeSlugs.privacy}`
+    },
+    impressum: {
+      title: structuredDoc?.title || legal.impressumTitle || 'Impressum',
+      body: structuredDoc?.subtitle || '',
+      suffix: `/${routeSlugs.impressum || 'impressum'}`
+    },
     terms: { title: legal.termsTitle, body: legal.termsBody, suffix: `/${routeSlugs.terms}` },
     about: { title: legal.aboutTitle, body: legal.aboutBody, suffix: `/${routeSlugs.about}` },
     contact: { title: legal.contactTitle, body: legal.contactBody, suffix: `/${routeSlugs.contact}` },
@@ -873,6 +884,9 @@ export function LegalPage({ type }) {
   };
 
   const current = contentMap[type] || contentMap.privacy;
+  const crossLinkTo = isRootLegal
+    ? (type === 'impressum' ? '/privacy-policy' : '/impressum')
+    : getLocalizedPath(localeConfig, type === 'impressum' ? 'privacy' : 'impressum');
 
   return (
     <Layout localeConfig={localeConfig} activeSection="legal">
@@ -881,10 +895,77 @@ export function LegalPage({ type }) {
         route={{ type, storeFilter: null, slug: null }}
         routeSuffix={current.suffix}
         coupons={[]}
+        isRoot={false}
       />
       <article className="rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-6 md:p-10 shadow-sm text-[#1F1B18] font-sans">
-        <h1 className="mb-4 text-2xl md:text-3xl font-extrabold text-[#1F1B18]">{current.title}</h1>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl md:text-3xl font-extrabold text-[#1F1B18]">{current.title}</h1>
+          {structuredDoc && (
+            <span className="rounded-lg border border-[#D8C8B4] bg-[#F6F2EA] px-3 py-1 text-xs font-bold text-[#574B40]">
+              {localeConfig.lang === 'es' ? 'Actualizado:' : localeConfig.lang === 'de' ? 'Stand:' : 'Last updated:'} {structuredDoc.lastUpdated}
+            </span>
+          )}
+        </div>
         <p className="text-sm md:text-base leading-relaxed text-[#574B40] mb-6">{current.body}</p>
+
+        {structuredDoc?.localizedIntro && (
+          <p className="mb-6 rounded-xl border border-[#E5DAC9] bg-[#F6F2EA] p-4 text-sm leading-relaxed text-[#574B40]">
+            {structuredDoc.localizedIntro}
+          </p>
+        )}
+
+        {structuredDoc && (
+          <>
+            <div className="mb-6 rounded-xl border border-[#D8C8B4] bg-[#F6F2EA] p-4 sm:p-5 text-xs sm:text-sm text-[#1F1B18] space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h2 className="text-sm sm:text-base font-extrabold text-[#B85332]">
+                  {structuredDoc.operatorCardTitle}
+                </h2>
+                <Link
+                  to={crossLinkTo}
+                  className="text-xs font-bold text-[#B85332] underline hover:text-[#9E4224]"
+                >
+                  {structuredDoc.crossLinkLabel}
+                </Link>
+              </div>
+              <p><strong>{structuredDoc.operator.name}</strong> — {structuredDoc.operator.platformName}</p>
+              <p>{structuredDoc.operator.fullAddress}</p>
+              <p>
+                Email:{' '}
+                <a href={`mailto:${structuredDoc.operator.email}`} className="font-semibold text-[#B85332] underline">
+                  {structuredDoc.operator.email}
+                </a>
+                {' · '}
+                Tel:{' '}
+                <a href={`tel:${structuredDoc.operator.phoneHref}`} className="font-semibold text-[#1F1B18] underline">
+                  {structuredDoc.operator.phone}
+                </a>
+              </p>
+            </div>
+
+            <div className="space-y-6 mb-6">
+              {structuredDoc.sections.map((section, idx) => (
+                <section key={idx} className="border-t border-[#E5DAC9] pt-5 first:border-t-0 first:pt-0">
+                  <h2 className="mb-2.5 text-base sm:text-lg font-extrabold text-[#1F1B18]">
+                    {section.heading}
+                  </h2>
+                  {section.paragraphs?.map((para, pIdx) => (
+                    <p key={pIdx} className="mb-2.5 text-sm leading-relaxed text-[#574B40]">
+                      {para}
+                    </p>
+                  ))}
+                  {section.bullets?.length > 0 && (
+                    <ul className="mt-2 list-disc list-inside space-y-1.5 text-sm text-[#574B40]">
+                      {section.bullets.map((bullet, bIdx) => (
+                        <li key={bIdx}>{bullet}</li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ))}
+            </div>
+          </>
+        )}
 
         {isFaq && (
           <div className="my-6">

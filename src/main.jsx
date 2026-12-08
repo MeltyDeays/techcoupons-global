@@ -24,6 +24,9 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<MarketCatalogPage storeFilter={null} isRoot={true} />} />
+      <Route path="/privacy-policy" element={<LegalPage type="privacy" isRootLegal={true} />} />
+      <Route path="/privacy" element={<LegalPage type="privacy" isRootLegal={true} />} />
+      <Route path="/impressum" element={<LegalPage type="impressum" isRootLegal={true} />} />
       <Route path="/admin" element={<AdminDashboard />} />
       <Route path="/:locale/admin" element={<AdminDashboard />} />
       <Route path="/:locale" element={<MarketCatalogPage storeFilter={null} />} />
@@ -47,6 +50,8 @@ export function AppRoutes() {
       {PRIVACY_SLUGS.map((s) => (
         <Route key={s} path={`/:locale/${s}`} element={<LegalPage type="privacy" />} />
       ))}
+      <Route path="/:locale/privacy-policy" element={<LegalPage type="privacy" />} />
+      <Route path="/:locale/impressum" element={<LegalPage type="impressum" />} />
       {TERMS_SLUGS.map((s) => (
         <Route key={s} path={`/:locale/${s}`} element={<LegalPage type="terms" />} />
       ))}

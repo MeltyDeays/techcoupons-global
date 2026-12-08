@@ -212,9 +212,9 @@ describe('SEO Pruning Policy, SSG, Sitemaps & i18n Banner (R1–R6)', () => {
     assert.equal(policyWithUs.xDefaultHref, `${BASE_DOMAIN}/${DEFAULT_LOCALE}/temu`);
   });
 
-  it('R3: Marca las 330 páginas legales y FAQ (5 tipos × 66 locales) con noindex y sin hreflang', () => {
-    const legalTypes = ['privacy', 'terms', 'about', 'contact', 'faq'];
-    assert.equal(legalTypes.length * LOCALES.length, 330);
+  it('R3: Marca las 396 páginas legales y FAQ (6 tipos × 66 locales) con noindex y sin hreflang', () => {
+    const legalTypes = ['privacy', 'impressum', 'terms', 'about', 'contact', 'faq'];
+    assert.equal(legalTypes.length * LOCALES.length, 396);
 
     for (const loc of LOCALES) {
       for (const type of legalTypes) {
@@ -345,8 +345,8 @@ describe('SEO Pruning Policy, SSG, Sitemaps & i18n Banner (R1–R6)', () => {
     const allLegalSlugs = new Set();
     for (const loc of LOCALES) {
       const s = getRouteSlugsForLang(loc.lang);
-      for (const key of ['privacy', 'terms', 'about', 'contact', 'faq']) {
-        allLegalSlugs.add(s[key] || 'faq');
+      for (const key of ['privacy', 'impressum', 'terms', 'about', 'contact', 'faq']) {
+        allLegalSlugs.add(s[key] || key);
       }
     }
     for (const slug of allLegalSlugs) {
