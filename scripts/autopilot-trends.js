@@ -23,6 +23,7 @@ import {
   upsertProductToDB,
   pruneStaleAutoProductsInDB
 } from '../src/data/dbClient.js';
+import { enrichProductsWithLocalizedTitles } from '../src/data/productLocalization.js';
 import { isValidCuratedProduct } from './sync-curated-catalog.js';
 import { scoreGamingProduct } from './sync-gaming-catalog.js';
 
@@ -55,22 +56,61 @@ const CATEGORY_LABELS_ES = {
 };
 
 export const FALLBACK_TREND_QUERIES = [
+  // moda-ropa
+  { query: 'Pagani Design mechanical watch', category: 'moda-ropa' },
+  { query: 'Addiesdive automatic diver watch', category: 'moda-ropa' },
+  { query: 'Mark Ryden anti theft backpack', category: 'moda-ropa' },
+  { query: 'Tomtoc crossbody sling bag', category: 'moda-ropa' },
+  // smart-home
+  { query: 'Xiaomi Mijia smart desk lamp', category: 'smart-home' },
+  { query: 'Tuya Zigbee smart thermostat plug', category: 'smart-home' },
+  { query: 'portable espresso coffee maker electric', category: 'smart-home' },
+  { query: 'cordless handheld vacuum cleaner', category: 'smart-home' },
+  // belleza-cuidado
+  { query: 'VGR V-003 hair clipper', category: 'belleza-cuidado' },
+  { query: 'Kemei professional beard trimmer', category: 'belleza-cuidado' },
+  { query: 'Oclean electric sonic toothbrush', category: 'belleza-cuidado' },
+  { query: 'high speed ionic hair dryer', category: 'belleza-cuidado' },
+  // tech-gadgets
+  { query: 'UGREEN Nexode Pro 65W', category: 'tech-gadgets' },
+  { query: 'Firebat Mini PC N100', category: 'tech-gadgets' },
+  { query: 'Beelink Mini PC N100', category: 'tech-gadgets' },
+  { query: 'UGREEN NVMe SSD enclosure 10Gbps', category: 'tech-gadgets' },
+  // accesorios-moviles
+  { query: 'QCY HT08 MeloBuds Pro', category: 'accesorios-moviles' },
+  { query: 'Baseus Blade 100W power bank', category: 'accesorios-moviles' },
+  { query: 'Anker Soundcore wireless earbuds', category: 'accesorios-moviles' },
+  { query: 'MagSafe 3 in 1 wireless charger', category: 'accesorios-moviles' },
+  // perifericos-gaming
   { query: 'GameSir Cyclone 2', category: 'perifericos-gaming' },
   { query: 'Aula Win60HE keyboard', category: 'perifericos-gaming' },
   { query: 'Attack Shark R11 Ultra mouse', category: 'perifericos-gaming' },
   { query: 'Trimui Smart Pro console', category: 'perifericos-gaming' },
-  { query: 'UGREEN Nexode Pro 65W', category: 'tech-gadgets' },
-  { query: 'Firebat Mini PC N100', category: 'tech-gadgets' },
-  { query: 'QCY HT08 MeloBuds Pro', category: 'accesorios-moviles' },
-  { query: 'Baseus Blade 100W power bank', category: 'accesorios-moviles' },
-  { query: 'Xiaomi Mijia smart lamp', category: 'smart-home' },
-  { query: 'Pagani Design PD1701', category: 'moda-ropa' },
-  { query: 'VGR V-003 hair clipper', category: 'belleza-cuidado' },
+  // herramientas-autos
   { query: '70mai A510 dash cam', category: 'herramientas-autos' },
+  { query: 'Xiaomi portable tire inflator 2', category: 'herramientas-autos' },
+  { query: 'Baseus car jump starter power bank', category: 'herramientas-autos' },
+  { query: 'electric precision screwdriver set', category: 'herramientas-autos' },
+  // juguetes-hobbies
   { query: 'MOYU RS3M V5 cube', category: 'juguetes-hobbies' },
+  { query: 'brushless GPS mini drone 4K', category: 'juguetes-hobbies' },
+  { query: 'RC drift car 4WD high speed', category: 'juguetes-hobbies' },
+  { query: 'technic building blocks supercar', category: 'juguetes-hobbies' },
+  // deportes-outdoor
   { query: 'Amazfit Bip 5 smartwatch', category: 'deportes-outdoor' },
+  { query: 'CYCPLUS bike GPS computer', category: 'deportes-outdoor' },
+  { query: 'deep tissue percussion massage gun', category: 'deportes-outdoor' },
+  { query: 'Naturehike rechargeable camping lantern', category: 'deportes-outdoor' },
+  // mascotas
   { query: 'automatic cat feeder camera', category: 'mascotas' },
-  { query: 'Phomemo M110 label printer', category: 'bebes-oficina' }
+  { query: 'stainless steel cat water fountain', category: 'mascotas' },
+  { query: 'pet grooming vacuum clipper kit', category: 'mascotas' },
+  { query: 'interactive cat laser toy', category: 'mascotas' },
+  // bebes-oficina
+  { query: 'Phomemo M110 label printer', category: 'bebes-oficina' },
+  { query: 'Niimbot thermal label maker', category: 'bebes-oficina' },
+  { query: 'aluminum ergonomic laptop stand', category: 'bebes-oficina' },
+  { query: 'wireless video baby monitor', category: 'bebes-oficina' }
 ];
 
 function decodeBasicEntities(str) {
@@ -133,7 +173,7 @@ export function parseTrendCandidatesJson(rawText, validCategories = CATEGORY_SLU
     if (seen.has(key)) continue;
     seen.add(key);
     output.push({ query, category });
-    if (output.length >= 24) break;
+    if (output.length >= 33) break;
   }
 
   return output;
@@ -178,7 +218,7 @@ async function extractModelsWithOmniRoute(titles, omnirouteApiKey) {
   if (!omnirouteApiKey || !titles.length) return [];
 
   const prompt = [
-    'Eres curador de e-commerce para AliExpress. De los siguientes titulares recientes de foros/noticias/ofertas, extrae entre 14 y 22 nombres concretos de productos físicos populares (Marca + Modelo o tipo específico) ideales para vender en AliExpress con descuento.',
+    'Eres curador de e-commerce para AliExpress. De los siguientes titulares recientes de foros/noticias/ofertas, extrae entre 22 y 33 nombres concretos de productos físicos populares (Marca + Modelo o tipo específico) ideales para vender en AliExpress con descuento, repartidos de forma equilibrada entre TODAS las 11 categorías.',
     `Usa EXCLUSIVAMENTE estas categorías válidas: ${CATEGORY_SLUGS.join(', ')}.`,
     'Evita suscripciones digitales, tarjetas de regalo, comida o videojuegos en código. Responde SOLO un JSON array válido con objetos {"query":"Marca Modelo","category":"slug"} sin texto adicional.',
     'Titulares:',
@@ -218,13 +258,30 @@ async function extractModelsWithOmniRoute(titles, omnirouteApiKey) {
   return [];
 }
 
-function getDailyFallbackQueries(count = 12) {
-  const dayOffset = new Date().getUTCDate() % FALLBACK_TREND_QUERIES.length;
-  const rotated = [
-    ...FALLBACK_TREND_QUERIES.slice(dayOffset),
-    ...FALLBACK_TREND_QUERIES.slice(0, dayOffset)
-  ];
-  return rotated.slice(0, count);
+export function getDailyFallbackQueries(count = 22, daySeed = new Date().getUTCDate()) {
+  const byCategory = new Map(CATEGORY_SLUGS.map((slug) => [slug, []]));
+  for (const item of FALLBACK_TREND_QUERIES) {
+    if (byCategory.has(item.category)) {
+      byCategory.get(item.category).push(item);
+    }
+  }
+
+  const rotatedBuckets = CATEGORY_SLUGS.map((slug) => {
+    const list = byCategory.get(slug) || [];
+    if (!list.length) return [];
+    const offset = daySeed % list.length;
+    return [...list.slice(offset), ...list.slice(0, offset)];
+  });
+
+  const roundRobin = [];
+  const maxLen = Math.max(0, ...rotatedBuckets.map((b) => b.length));
+  for (let i = 0; i < maxLen; i++) {
+    for (const bucket of rotatedBuckets) {
+      if (i < bucket.length) roundRobin.push(bucket[i]);
+    }
+  }
+
+  return roundRobin.slice(0, Math.max(1, count));
 }
 
 export async function runTrendRadar({
@@ -232,46 +289,74 @@ export async function runTrendRadar({
   appSecret,
   trackingId = 'default',
   omnirouteApiKey = '',
-  saveToDb = false
+  saveToDb = false,
+  deps = {}
 } = {}) {
-  const feedResults = await Promise.allSettled(TREND_RSS_FEEDS.map(fetchFeedTitles));
-  const collectedTitles = [];
-  let feedsOk = 0;
+  const searchFn = deps.searchAliExpressProducts || searchAliExpressProducts;
+  const upsertFn = deps.upsertProductToDB || upsertProductToDB;
+  const pruneFn = deps.pruneStaleAutoProductsInDB || pruneStaleAutoProductsInDB;
+  const enrichFn = deps.enrichProductsWithLocalizedTitles || enrichProductsWithLocalizedTitles;
 
-  for (const r of feedResults) {
-    if (r.status === 'fulfilled' && r.value.length > 0) {
-      feedsOk++;
-      collectedTitles.push(...r.value);
+  let collectedTitles = [];
+  let feedsOk = 0;
+  if (Array.isArray(deps.collectedTitles)) {
+    collectedTitles = deps.collectedTitles;
+    feedsOk = deps.feedsOk ?? 1;
+  } else {
+    const feedResults = await Promise.allSettled(TREND_RSS_FEEDS.map(fetchFeedTitles));
+    for (const r of feedResults) {
+      if (r.status === 'fulfilled' && r.value.length > 0) {
+        feedsOk++;
+        collectedTitles.push(...r.value);
+      }
     }
   }
 
-  let candidates = await extractModelsWithOmniRoute(collectedTitles, omnirouteApiKey);
+  let candidates = Array.isArray(deps.aiCandidates)
+    ? deps.aiCandidates
+    : await extractModelsWithOmniRoute(collectedTitles, omnirouteApiKey);
   const usedAi = candidates.length >= 4;
 
   if (!usedAi) {
-    candidates = getDailyFallbackQueries(14);
+    candidates = getDailyFallbackQueries(22);
   } else {
-    // Mezclar 6 queries deterministas para cubrir categorías que no hayan salido en RSS del día
-    const existingCats = new Set(candidates.map((c) => c.category));
-    for (const fb of getDailyFallbackQueries(FALLBACK_TREND_QUERIES.length)) {
-      if (!existingCats.has(fb.category)) {
-        candidates.push(fb);
-        existingCats.add(fb.category);
-      }
-      if (candidates.length >= 24) break;
+    // Filtrar categorías válidas, limitar máx. 3 por categoría y garantizar >= 2 queries en las 11 categorías
+    const validCategorySet = new Set(CATEGORY_SLUGS);
+    const catCounts = new Map(CATEGORY_SLUGS.map((slug) => [slug, 0]));
+    const seenQueries = new Set();
+    const balanced = [];
+    for (const c of candidates) {
+      const cat = String(c?.category || '').trim().toLowerCase();
+      const qKey = String(c?.query || '').trim().toLowerCase();
+      if (!qKey || !validCategorySet.has(cat) || seenQueries.has(qKey)) continue;
+      const curr = catCounts.get(cat) || 0;
+      if (curr >= 3) continue;
+      seenQueries.add(qKey);
+      balanced.push({ query: String(c.query).trim(), category: cat });
+      catCounts.set(cat, curr + 1);
     }
+
+    for (const fb of getDailyFallbackQueries(FALLBACK_TREND_QUERIES.length)) {
+      const currCount = catCounts.get(fb.category) || 0;
+      const qKey = fb.query.toLowerCase();
+      if (currCount < 2 && !seenQueries.has(qKey)) {
+        balanced.push(fb);
+        seenQueries.add(qKey);
+        catCounts.set(fb.category, currCount + 1);
+      }
+    }
+    candidates = balanced;
   }
 
   const seenIds = new Set();
-  const discovered = [];
+  const bucketsByCategory = new Map(CATEGORY_SLUGS.map((slug) => [slug, []]));
   const concurrency = 3;
 
   for (let i = 0; i < candidates.length; i += concurrency) {
-    if (discovered.length >= 28) break;
     const batch = candidates.slice(i, i + concurrency);
     const batchRes = await Promise.allSettled(
       batch.map(async (cand) => {
-        const items = await searchAliExpressProducts({
+        const items = await searchFn({
           keywords: cand.query,
           shipToCountry: 'US',
           targetCurrency: 'USD',
@@ -290,13 +375,14 @@ export async function runTrendRadar({
     for (const r of batchRes) {
       if (r.status !== 'fulfilled') continue;
       const { cand, items } = r.value;
-      const valid = items
+      const valid = (Array.isArray(items) ? items : [])
         .filter((p) => isHighQualityTrendCandidate(p, { minDiscount: 0, minSales: 10, minPrice: 12 }))
         .sort((a, b) => scoreGamingProduct(b) - scoreGamingProduct(a));
 
+      const catBucket = bucketsByCategory.get(cand.category) || [];
       let keptForQuery = 0;
       for (const raw of valid) {
-        if (keptForQuery >= 2 || discovered.length >= 28) break;
+        if (keptForQuery >= 2 || catBucket.length >= 4) break;
         const pid = String(raw.product_id);
         if (seenIds.has(pid)) continue;
         seenIds.add(pid);
@@ -306,7 +392,7 @@ export async function runTrendRadar({
           dealType: 'trend-radar'
         });
 
-        discovered.push({
+        catBucket.push({
           query: cand.query,
           dbProduct: {
             id: `api-trend-${normalized.ProductId}`,
@@ -327,24 +413,53 @@ export async function runTrendRadar({
         });
         keptForQuery++;
       }
+      bucketsByCategory.set(cand.category, catBucket);
     }
   }
+
+  // Selección round-robin por categoría para asegurar variedad equilibrada (máx 44 productos, máx 4/cat)
+  const discoveredRaw = [];
+  const maxPerCat = 4;
+  for (let slot = 0; slot < maxPerCat; slot++) {
+    for (const slug of CATEGORY_SLUGS) {
+      const catBucket = bucketsByCategory.get(slug) || [];
+      if (slot < catBucket.length && discoveredRaw.length < 44) {
+        discoveredRaw.push(catBucket[slot]);
+      }
+    }
+  }
+
+  const discovered = discoveredRaw.length
+    ? await enrichFn(discoveredRaw, {
+        appKey,
+        appSecret,
+        trackingId,
+        omnirouteApiKey,
+        deps
+      })
+    : [];
 
   let savedToDb = 0;
   let dbErrors = 0;
   let prune = { prunedNoDiscount: 0, prunedOverflow: 0, totalPruned: 0 };
 
-  if (saveToDb && process.env.DATABASE_URL) {
+  if (saveToDb && (process.env.DATABASE_URL || deps.upsertProductToDB)) {
     for (const item of discovered) {
       try {
-        await upsertProductToDB(item.dbProduct);
+        await upsertFn(item.dbProduct);
         savedToDb++;
       } catch (err) {
         dbErrors++;
         console.error(`[Trends] Error guardando ${item.dbProduct.id}:`, err.message);
       }
     }
-    prune = await pruneStaleAutoProductsInDB({ maxPerCategory: 35, staleDaysWithoutDiscount: 14 });
+    prune = await pruneFn({ maxPerCategory: 35, staleDaysWithoutDiscount: 14 });
+  }
+
+  const categoryCounts = {};
+  for (const item of discovered) {
+    const cat = item.dbProduct.category;
+    categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
   }
 
   return {
@@ -355,6 +470,7 @@ export async function runTrendRadar({
     usedAi,
     candidatesTested: candidates.length,
     discovered: discovered.length,
+    categoryCounts,
     savedToDb,
     dbErrors,
     prune,
@@ -363,7 +479,8 @@ export async function runTrendRadar({
       category: d.dbProduct.category,
       discount: d.dbProduct.discount,
       price: d.dbProduct.discountPrice,
-      title: d.dbProduct.title.slice(0, 60)
+      title: d.dbProduct.title.slice(0, 60),
+      langs: Object.keys(d.dbProduct.titleI18n || {}).length
     }))
   };
 }

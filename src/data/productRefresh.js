@@ -9,8 +9,24 @@ import { fetchAliExpressProductDetailsBatch } from './affiliateClients.js';
 import {
   getActiveProductsRawFromDB,
   updateProductPricingInDB,
+  updateProductTitlesInDB,
   deactivateProductsByIdsInDB
 } from './dbClient.js';
+import {
+  fetchLocalizedTitlesForProducts,
+  getMissingNativeLangs
+} from './productLocalization.js';
+import { normalizeTitleI18n } from '../utils/manualCatalog.js';
+
+function parsePriceNumber(raw) {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : NaN;
+  const str = String(raw || '').trim();
+  if (!str) return NaN;
+  const cleaned = str.replace(/[^\d.-]/g, '');
+  if (!cleaned) return NaN;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : NaN;
+}
 
 function formatDiscountValue(rawDiscount) {
   const str = String(rawDiscount || '').trim();
@@ -18,6 +34,60 @@ function formatDiscountValue(rawDiscount) {
   const num = Number(str.replace(/[^\d.]/g, ''));
   if (!Number.isFinite(num) || num <= 0) return '';
   return `${Math.round(num)}%`;
+}
+
+export function evaluateProductAvailabilityAndPrice(fresh, prevRow = null) {
+  if (!fresh || typeof fresh !== 'object') {
+    return { valid: false, reason: 'missing_in_api' };
+  }
+
+  if (
+    fresh.available_stock === 0 ||
+    fresh.available_stock === '0' ||
+    fresh.stock === 0 ||
+    fresh.stock === '0' ||
+    fresh.is_available === false ||
+    /^(offline|inactive|unavailable|out_of_stock)$/i.test(String(fresh.status || '').trim())
+  ) {
+    return { valid: false, reason: 'out_of_stock' };
+  }
+
+  const hasPromoLink = Boolean(String(fresh.promotion_link || '').trim());
+  const hasImage = Boolean(String(fresh.product_main_image_url || '').trim());
+  const hasEmptyExplicitTitle = 'product_title' in fresh && !String(fresh.product_title || '').trim();
+  if (!hasPromoLink || !hasImage || hasEmptyExplicitTitle) {
+    return { valid: false, reason: 'missing_required_fields' };
+  }
+
+  const origVal = fresh.target_original_price ?? fresh.original_price ?? '';
+  const saleVal = fresh.target_sale_price ?? fresh.sale_price ?? origVal;
+  const salePrice = parsePriceNumber(saleVal);
+
+  if (!Number.isFinite(salePrice) || salePrice <= 0) {
+    return { valid: false, reason: 'invalid_price' };
+  }
+  if (salePrice < 0.50 || salePrice > 5000) {
+    return { valid: false, reason: 'anomalous_price_range' };
+  }
+
+  const origPrice = parsePriceNumber(origVal);
+  if (Number.isFinite(origPrice) && origPrice > 0 && salePrice > origPrice * 1.01) {
+    return { valid: false, reason: 'anomalous_inverted_price' };
+  }
+
+  const discountPct = parsePriceNumber(fresh.discount);
+  if (Number.isFinite(discountPct) && discountPct >= 98 && Number.isFinite(origPrice) && origPrice > 0) {
+    return { valid: false, reason: 'anomalous_discount' };
+  }
+
+  const prevSalePrice = parsePriceNumber(prevRow?.discount_price || prevRow?.origin_price);
+  if (Number.isFinite(prevSalePrice) && prevSalePrice >= 5) {
+    if (salePrice > prevSalePrice * 10 || salePrice < prevSalePrice * 0.05) {
+      return { valid: false, reason: 'anomalous_price_jump' };
+    }
+  }
+
+  return { valid: true, reason: null };
 }
 
 export async function refreshActiveProductsInDB({
@@ -31,6 +101,8 @@ export async function refreshActiveProductsInDB({
   const fetchBatch = deps.fetchAliExpressProductDetailsBatch || fetchAliExpressProductDetailsBatch;
   const updatePricing = deps.updateProductPricingInDB || updateProductPricingInDB;
   const deactivateMany = deps.deactivateProductsByIdsInDB || deactivateProductsByIdsInDB;
+  const fetchTitles = deps.fetchLocalizedTitlesForProducts || (deps.fetchAliExpressProductDetailsBatch ? null : fetchLocalizedTitlesForProducts);
+  const updateTitles = deps.updateProductTitlesInDB || (deps.updateProductPricingInDB ? null : updateProductTitlesInDB);
 
   const rows = await getRaw(1000);
   const numericRows = [];
@@ -49,7 +121,10 @@ export async function refreshActiveProductsInDB({
   let updated = 0;
   let priceChanged = 0;
   let batchErrors = 0;
+  let titlesBackfilled = 0;
   const toDeactivate = [];
+  const deactivatedReasons = {};
+  const survivingForI18n = [];
 
   for (let i = 0; i < numericRows.length; i += batchSize) {
     const batch = numericRows.slice(i, i + batchSize);
@@ -93,8 +168,10 @@ export async function refreshActiveProductsInDB({
 
     for (const row of batch) {
       const fresh = byPid.get(row.product_id);
-      if (!fresh) {
+      const evaluation = evaluateProductAvailabilityAndPrice(fresh, row);
+      if (!evaluation.valid) {
         toDeactivate.push(row.id);
+        deactivatedReasons[row.id] = evaluation.reason;
         continue;
       }
 
@@ -123,6 +200,11 @@ export async function refreshActiveProductsInDB({
         trackingUrl,
         imageUrl
       });
+
+      const missingLangs = getMissingNativeLangs(row.title_i18n);
+      if (missingLangs.length > 0) {
+        survivingForI18n.push({ row, fresh, missingLangs });
+      }
     }
 
     const writeConcurrency = 5;
@@ -130,6 +212,46 @@ export async function refreshActiveProductsInDB({
       const chunk = pendingUpdates.slice(u, u + writeConcurrency);
       await Promise.all(chunk.map((payload) => updatePricing(payload)));
       updated += chunk.length;
+    }
+  }
+
+  if (fetchTitles && updateTitles && survivingForI18n.length > 0) {
+    const missingLangSet = new Set();
+    const pidsNeedingI18n = [];
+    for (const item of survivingForI18n) {
+      pidsNeedingI18n.push(item.row.product_id);
+      for (const l of item.missingLangs) missingLangSet.add(l);
+    }
+
+    try {
+      const fetchedMap = await fetchTitles({
+        productIds: pidsNeedingI18n,
+        langs: [...missingLangSet],
+        batchSize,
+        appKey,
+        appSecret,
+        trackingId
+      });
+
+      for (const item of survivingForI18n) {
+        const apiTitles = fetchedMap instanceof Map ? normalizeTitleI18n(fetchedMap.get(item.row.product_id)) : {};
+        const esFallback = String(item.fresh?.product_title || item.row.title || '').trim();
+        const combined = {
+          ...normalizeTitleI18n(item.row.title_i18n),
+          ...(esFallback ? { es: esFallback } : {}),
+          ...apiTitles
+        };
+        if (Object.keys(combined).length > 0) {
+          await updateTitles({
+            id: item.row.id,
+            titleI18n: combined,
+            title: item.row.title || combined.es || combined.en || ''
+          });
+          titlesBackfilled++;
+        }
+      }
+    } catch {
+      // No bloquear el refresco diario de precios si falla la localización secundaria
     }
   }
 
@@ -142,6 +264,8 @@ export async function refreshActiveProductsInDB({
     priceChanged,
     deactivated: deactivatedIds.length,
     deactivatedIds,
+    deactivatedReasons,
+    titlesBackfilled,
     skippedNonNumeric,
     batchErrors
   };

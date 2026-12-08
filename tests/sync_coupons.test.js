@@ -334,4 +334,61 @@ describe('Radar Oficial Sincronizador (api/sync-coupons.js)', () => {
       assert.doesNotMatch(src, /Bearer\s+[A-Za-z0-9._-]{16,}/);
     }
   });
+
+  it('SYNC-09: Takeads Temu maneja 401 PENDING_MODERATION y normaliza cupones Temu en 200', async () => {
+    const takeadsEnv = {
+      TEMU_AFFILIATE_SOURCE: 'takeads',
+      TAKEADS_PLATFORM_ID: 'mock-plat-id',
+      TAKEADS_PUBLIC_KEY: 'mock_tk_pub',
+      TAKEADS_ACCOUNT_PUBLIC_KEY: 'mock_tk_acc'
+    };
+    const cfg = getTemuIntegrationConfig(takeadsEnv);
+    assert.equal(cfg.status, 'READY');
+    assert.equal(cfg.hasTakeadsCredentials, true);
+
+    const res401 = await fetchTemuAffiliateOffers(takeadsEnv, {
+      fetchImpl: async () => ({
+        ok: false,
+        status: 401,
+        json: async () => ({ errors: [{ status: '401', code: '0401' }] })
+      })
+    });
+    assert.equal(res401.status, 'PENDING_MODERATION');
+    assert.equal(res401.source, 'takeads');
+    assert.deepEqual(res401.coupons, []);
+
+    const res200 = await fetchTemuAffiliateOffers(takeadsEnv, {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [
+            {
+              id: 'tk-1',
+              merchantName: 'Temu',
+              name: '20% off Temu orders',
+              code: 'TEMU20',
+              trackingLink: 'https://takeads.example.test/temu',
+              countryCodes: ['US', 'MX']
+            },
+            {
+              id: 'tk-2',
+              merchantName: 'OtherStore',
+              name: '10% off Other',
+              code: 'OTHER10',
+              trackingLink: 'https://takeads.example.test/other'
+            }
+          ]
+        })
+      })
+    });
+    assert.equal(res200.status, 'CONNECTED');
+    assert.equal(res200.coupons.length, 1);
+    assert.equal(res200.coupons[0].store, 'temu');
+    assert.equal(res200.coupons[0].sourceOrigin, 'takeads');
+    assert.equal(res200.coupons[0].couponScope, 'cart');
+    assert.equal(res200.coupons[0].discountType, 'percent');
+    assert.equal(res200.coupons[0].discountValue, 20);
+    assert.deepEqual(res200.coupons[0].countries, ['us', 'mx']);
+  });
 });

@@ -5,6 +5,68 @@
 import { CATEGORY_SLUGS } from '../data/i18nDictionaries.js';
 import { parseTrackingLinkInput, parseSiteStripeImageInput } from './sitestripeParser.js';
 
+export const NATIVE_PRODUCT_LANGS = [
+  'en', 'es', 'fr', 'de', 'it', 'pt', 'pl', 'nl',
+  'ru', 'ja', 'ko', 'ar', 'tr', 'th', 'vi', 'he'
+];
+
+export const NATIVE_PRODUCT_LANG_SET = new Set(NATIVE_PRODUCT_LANGS);
+
+export function normalizeTitleI18n(raw) {
+  let obj = raw;
+  if (typeof obj === 'string') {
+    try {
+      obj = JSON.parse(obj);
+    } catch {
+      return {};
+    }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    const lang = String(k || '').trim().toLowerCase().split('-')[0];
+    if (!/^[a-z]{2}$/.test(lang)) continue;
+    if (typeof v !== 'string') continue;
+    const trimmed = v.trim();
+    if (trimmed) out[lang] = trimmed;
+  }
+  return out;
+}
+
+export function resolveLocalizedProductTitle(dealOrProduct, lang = 'en') {
+  if (!dealOrProduct || typeof dealOrProduct !== 'object') return '';
+  const baseLang = String(lang || 'en').trim().toLowerCase().split('-')[0];
+  const titleI18n = dealOrProduct.titleI18n || dealOrProduct.title_i18n;
+
+  if (NATIVE_PRODUCT_LANG_SET.has(baseLang) && typeof titleI18n?.[baseLang] === 'string' && titleI18n[baseLang].trim()) {
+    return titleI18n[baseLang].trim();
+  }
+  if (typeof titleI18n?.en === 'string' && titleI18n.en.trim()) {
+    return titleI18n.en.trim();
+  }
+  return String(dealOrProduct['Product Desc'] || dealOrProduct.title || '').trim();
+}
+
+export function selectCatalogDealsSource(liveDeals = [], fallbackStaticDeals = []) {
+  if (Array.isArray(liveDeals) && liveDeals.length > 0) {
+    return liveDeals;
+  }
+  return Array.isArray(fallbackStaticDeals) ? fallbackStaticDeals : [];
+}
+
+export function filterDealsByLocalizedQuery(deals = [], searchQuery = '', lang = 'en') {
+  const list = Array.isArray(deals) ? deals : [];
+  const q = String(searchQuery || '').trim().toLowerCase();
+  if (!q) return list;
+  return list.filter((deal) => {
+    if (!deal) return false;
+    const localizedTitle = resolveLocalizedProductTitle(deal, lang).toLowerCase();
+    const pid = String(deal.ProductId || '').toLowerCase();
+    return localizedTitle.includes(q) || pid.includes(q);
+  });
+}
+
 export function slugifyCategory(label) {
   if (typeof label !== 'string') return '';
   return label
@@ -206,6 +268,7 @@ export function normalizeManualProductPayload(payload = {}) {
   const productId = (explicitProductId || derivedCode).slice(0, 80);
 
   const isCustomCategory = !CATEGORY_SLUGS.includes(rawCatSlug);
+  const titleI18n = normalizeTitleI18n(payload.titleI18n || payload.title_i18n);
 
   return {
     ok: true,
@@ -220,6 +283,7 @@ export function normalizeManualProductPayload(payload = {}) {
       productId,
       store: 'aliexpress',
       title,
+      titleI18n,
       trackingUrl: trackingRes.trackingUrl,
       imageUrl: imageRes.imageUrl,
       originPrice,
@@ -239,6 +303,7 @@ export function mapDbProductToCatalogDeal(row) {
   const countries = Array.isArray(row.countries) && row.countries.length > 0
     ? row.countries
     : ['global'];
+  const titleI18n = normalizeTitleI18n(row.title_i18n || row.titleI18n);
 
   return {
     id: row.id,
@@ -246,6 +311,7 @@ export function mapDbProductToCatalogDeal(row) {
     'Image Url': row.image_url || row.imageUrl || '',
     'Video Url': '',
     'Product Desc': row.title || '',
+    titleI18n,
     'Origin Price': row.origin_price ?? row.originPrice ?? '',
     'Discount Price': row.discount_price ?? row.discountPrice ?? '',
     Discount: row.discount || '',

@@ -6,6 +6,10 @@ import {
   getRouteSlugsForLang
 } from '../data/multilingualSections.js';
 import ALL_DEALS from '../data/aliexpress_catalog_deals.json' with { type: 'json' };
+import {
+  selectCatalogDealsSource,
+  resolveLocalizedProductTitle
+} from '../utils/manualCatalog.js';
 
 const RAW_MARKETS = [
   // Norteamérica
@@ -829,9 +833,10 @@ const GOOGLE_PRODUCT_CATEGORY_IDS = {
   'redes-wifi': '342'
 };
 
-export function getCatalogDealsForMarket(localeConfig, { categorySlug = null, limit = 16 } = {}) {
+export function getCatalogDealsForMarket(localeConfig, { categorySlug = null, limit = 16, liveDeals = null } = {}) {
   const countryIso = String(localeConfig?.iso || 'us').toLowerCase();
-  const countryDeals = ALL_DEALS.filter((d) => {
+  const sourceDeals = selectCatalogDealsSource(liveDeals, ALL_DEALS);
+  const countryDeals = sourceDeals.filter((d) => {
     const c = d.countries;
     if (!Array.isArray(c) || c.length === 0) return true;
     return c.includes(countryIso) || c.includes('global');
@@ -863,13 +868,14 @@ function mapDealToSchemaItem(deal, localeConfig) {
   const catLabel = localeConfig.dict?.categories?.[deal.category] || deal.category || localeConfig.dict?.heroTitle;
   const discountTag = deal.Discount ? ` (${deal.Discount} OFF)` : '';
   const codeTag = deal['Code Name'] ? ` — Promo code: ${deal['Code Name']}` : '';
+  const localizedTitle = resolveLocalizedProductTitle(deal, localeConfig?.lang || 'en');
 
   return {
     id: `deal-${deal.ProductId}`,
     store: 'aliexpress',
-    title: deal['Product Desc'],
+    title: localizedTitle,
     imageUrl: deal['Image Url'] || DEFAULT_PRODUCT_IMAGE,
-    appliesToText: `${deal['Product Desc']}${discountTag}${codeTag} — ${catLabel}`,
+    appliesToText: `${localizedTitle}${discountTag}${codeTag} — ${catLabel}`,
     category: deal.category || null,
     categoryLabel: catLabel,
     affiliateLink: deal['Promotion Url'] || 'https://s.click.aliexpress.com/e/_c3mBZjPN',
@@ -882,7 +888,7 @@ function mapDealToSchemaItem(deal, localeConfig) {
   };
 }
 
-export function buildStructuredData(localeConfig, coupons, canonicalUrl, pageTypeOrRoute = '', breadcrumbItems = []) {
+export function buildStructuredData(localeConfig, coupons, canonicalUrl, pageTypeOrRoute = '', breadcrumbItems = [], options = {}) {
   const isObj = typeof pageTypeOrRoute === 'object' && pageTypeOrRoute !== null;
   const pageType = isObj ? (pageTypeOrRoute.type || '') : String(pageTypeOrRoute || '');
   const cleanType = pageType.replace(/^\//, '').toLowerCase();
@@ -935,7 +941,11 @@ export function buildStructuredData(localeConfig, coupons, canonicalUrl, pageTyp
     const productItems = Array.isArray(coupons) ? [...coupons] : [];
     if (productItems.length < 6 && routeStore !== 'temu') {
       const needed = 10 - productItems.length;
-      const dealItems = getCatalogDealsForMarket(localeConfig, { categorySlug: routeSlug, limit: needed })
+      const dealItems = getCatalogDealsForMarket(localeConfig, {
+        categorySlug: routeSlug,
+        limit: needed,
+        liveDeals: options?.liveDeals || null
+      })
         .map((d) => mapDealToSchemaItem(d, localeConfig));
       productItems.push(...dealItems);
     }
