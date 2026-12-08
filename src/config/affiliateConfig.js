@@ -21,7 +21,7 @@ export const AFFILIATE_CONFIG = {
   siteDomain: 'https://cuponestech.tech',
 
   // 2. Correo de contacto visible en páginas legales (/privacy, /impressum, /contact)
-  contactEmail: 'evertz2lopeztorrez@gmail.com',
+  contactEmail: 'contacto@cuponestech.tech',
 
   // 2b. Titular legal y datos de operador para Privacy Policy & Impressum
   legalOperator: {
@@ -31,7 +31,7 @@ export const AFFILIATE_CONFIG = {
     city: 'Juigalpa, Chontales',
     postalCode: '55000',
     country: 'Nicaragua',
-    email: 'evertz2lopeztorrez@gmail.com',
+    email: 'contacto@cuponestech.tech',
     phone: '+505 5843 8412',
     phoneHref: '+50558438412',
     website: 'https://cuponestech.tech',

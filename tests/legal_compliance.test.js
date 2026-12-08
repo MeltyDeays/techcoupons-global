@@ -11,7 +11,7 @@ const EXPECTED = {
   city: 'Juigalpa',
   postal: '55000',
   country: 'Nicaragua',
-  email: 'evertz2lopeztorrez@gmail.com',
+  email: 'contacto@cuponestech.tech',
   phone: '+505 5843 8412'
 };
 
@@ -62,7 +62,8 @@ describe('Legal Compliance: Privacy Policy & Impressum (GDPR / § 5 DDG / Takead
     for (const [lang, pack] of Object.entries(LANGUAGE_PACKS)) {
       const contactBody = pack.legal?.contactBody || '';
       assert.equal(contactBody.includes('compliance@tudominio.xyz'), false, `${lang} conserva compliance@tudominio.xyz`);
-      assert.equal(contactBody.includes('contacto@cuponestech.tech'), false, `${lang} conserva contacto@cuponestech.tech`);
+      assert.equal(contactBody.includes('evertz2lopeztorrez@gmail.com'), false, `${lang} conserva evertz2lopeztorrez@gmail.com`);
+      assert.ok(contactBody.includes('contacto@cuponestech.tech'), `${lang} debe incluir contacto@cuponestech.tech`);
       assert.ok(pack.legal?.impressumTitle, `${lang} debe tener impressumTitle`);
     }
   });
