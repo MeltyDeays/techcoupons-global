@@ -91,17 +91,20 @@ function buildStaticBodyMarkup(localeConfig, route, coupons, options = {}) {
     heading = `${catName} — ${displayCountry} (${localeConfig.currencyCode})`;
   }
   if (['privacy', 'impressum', 'terms', 'about', 'contact', 'faq'].includes(route.type)) {
+    const structuredMetaDoc = getLegalDocument(route.type, localeConfig);
     const map = {
-      privacy: dict.legal.privacyTitle,
-      impressum: dict.legal.impressumTitle || 'Impressum',
-      terms: dict.legal.termsTitle,
-      about: dict.legal.aboutTitle,
-      contact: dict.legal.contactTitle,
+      privacy: structuredMetaDoc?.title || dict.legal.privacyTitle,
+      impressum: structuredMetaDoc?.title || dict.legal.impressumTitle || 'Impressum',
+      terms: structuredMetaDoc?.title || dict.legal.termsTitle,
+      about: structuredMetaDoc?.title || dict.legal.aboutTitle,
+      contact: structuredMetaDoc?.title || dict.legal.contactTitle,
       faq: faqHeading
     };
     heading = route.type === 'faq' ? map.faq : `${map[route.type]} — ${displayCountry}`;
     if (route.type === 'faq') {
       subtitle = faqMeta.description;
+    } else if (structuredMetaDoc) {
+      subtitle = structuredMetaDoc.subtitle;
     } else {
       const legalMeta = buildRouteSeoMeta(localeConfig, { type: route.type });
       subtitle = legalMeta.description;
@@ -270,13 +273,12 @@ function buildStaticBodyMarkup(localeConfig, route, coupons, options = {}) {
       sectionContent = `
         <article class="legal-content">
           <p class="legal-updated">${escapeHtml(structuredDoc.subtitle)}</p>
-          <p><strong>${escapeHtml(structuredDoc.lastUpdated)}</strong></p>
-          ${structuredDoc.localizedIntro ? `<p>${escapeHtml(structuredDoc.localizedIntro)}</p>` : ''}
+          <p><strong>${escapeHtml(structuredDoc.uiLabels.updated)} ${escapeHtml(structuredDoc.lastUpdated)}</strong></p>
           <div class="legal-operator">
             <h2>${escapeHtml(structuredDoc.operatorCardTitle)}</h2>
             <p><strong>${escapeHtml(structuredDoc.operator.name)}</strong> — ${escapeHtml(structuredDoc.operator.platformName)}</p>
             <p>${escapeHtml(structuredDoc.operator.fullAddress)}</p>
-            <p>Email: <a href="mailto:${escapeHtml(structuredDoc.operator.email)}">${escapeHtml(structuredDoc.operator.email)}</a> | Tel: <a href="tel:${escapeHtml(structuredDoc.operator.phoneHref)}">${escapeHtml(structuredDoc.operator.phone)}</a></p>
+            <p>${escapeHtml(structuredDoc.uiLabels.email)} <a href="mailto:${escapeHtml(structuredDoc.operator.email)}">${escapeHtml(structuredDoc.operator.email)}</a> | ${escapeHtml(structuredDoc.uiLabels.phone)} <a href="tel:${escapeHtml(structuredDoc.operator.phoneHref)}">${escapeHtml(structuredDoc.operator.phone)}</a></p>
           </div>
           ${sectionsHtml}
           <div class="legal-meta">
@@ -655,11 +657,14 @@ async function runPrerenderAndSitemap() {
   fs.writeFileSync(path.join(DIST_DIR, 'index.html'), rootHtml, 'utf-8');
   generatedCount++;
 
-  // Prerender direct root legal routes (/privacy-policy, /privacy, /impressum) for crawlers and affiliate compliance reviewers
+  // Prerender direct root legal routes (/privacy-policy, /privacy, /impressum, /terms, /about, /contact)
   const rootLegalPages = [
     { dir: 'privacy-policy', type: 'privacy' },
     { dir: 'privacy', type: 'privacy' },
-    { dir: 'impressum', type: 'impressum' }
+    { dir: 'impressum', type: 'impressum' },
+    { dir: 'terms', type: 'terms' },
+    { dir: 'about', type: 'about' },
+    { dir: 'contact', type: 'contact' }
   ];
   for (const { dir, type } of rootLegalPages) {
     const legalRoute = { type, storeFilter: null };

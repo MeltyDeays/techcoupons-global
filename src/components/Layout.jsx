@@ -246,12 +246,8 @@ export default function Layout({
                     </div>
                     <p className="mt-1.5 px-1 text-[10px] font-semibold text-[#7A6B5E]">
                       {countrySearch.trim()
-                        ? (localeConfig.lang === 'es'
-                            ? `${filteredLocales.length} de ${LOCALES.length} países y casilleros`
-                            : `${filteredLocales.length} of ${LOCALES.length} countries & lockers`)
-                        : (localeConfig.lang === 'es'
-                            ? `Países populares · Escribe para buscar entre los ${LOCALES.length} países`
-                            : `Top markets · Type to search all ${LOCALES.length} countries`)}
+                        ? ui.countriesFoundLabel(filteredLocales.length, LOCALES.length)
+                        : ui.topMarketsHint(LOCALES.length)}
                     </p>
                   </div>
 
@@ -474,7 +470,7 @@ export default function Layout({
           {/* Popular Regions Directory */}
           <div className="rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-4 sm:p-5 shadow-sm space-y-3">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#574B40]">
-              {activeCountryDisplay} • {localeConfig.lang === 'es' ? `Mercados populares (${visiblePopularLocales.length})` : `Top markets (${visiblePopularLocales.length})`}
+              {activeCountryDisplay} • {ui.topMarketsLabel(visiblePopularLocales.length)}
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-1.5 text-xs">
               {visiblePopularLocales.map((loc) => (
@@ -503,9 +499,7 @@ export default function Layout({
             >
               <Search className="h-3.5 w-3.5 text-[#B85332]" />
               <span>
-                {localeConfig.lang === 'es'
-                  ? `Buscar otro país (${LOCALES.length} disponibles)...`
-                  : `Search another country (${LOCALES.length} available)...`}
+                {ui.searchCountryBtn(LOCALES.length)}
               </span>
             </button>
           </div>
@@ -713,9 +707,7 @@ export default function Layout({
 
             <div className="border-t border-[#E5DAC9] pt-3">
               <h4 className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-[#3D6352]">
-                {localeConfig.lang === 'es'
-                  ? `Mercados populares (${visiblePopularLocales.length})`
-                  : `Top markets (${visiblePopularLocales.length})`}
+                {ui.topMarketsLabel(visiblePopularLocales.length)}
               </h4>
               <div className="flex flex-wrap gap-1.5">
                 {visiblePopularLocales.map((loc) => {
@@ -739,9 +731,7 @@ export default function Layout({
               {otherLocales.length > 0 && (
                 <details className="mt-2.5">
                   <summary className="cursor-pointer text-[11px] font-bold text-[#574B40] hover:text-[#B85332] select-none">
-                    {localeConfig.lang === 'es'
-                      ? `Ver los ${LOCALES.length} países y regiones (+${otherLocales.length})`
-                      : `View all ${LOCALES.length} countries & regions (+${otherLocales.length})`}
+                    {ui.viewAllCountriesLabel(LOCALES.length, otherLocales.length)}
                   </summary>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {otherLocales.map((loc) => (

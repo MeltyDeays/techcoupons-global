@@ -27,6 +27,9 @@ export function AppRoutes() {
       <Route path="/privacy-policy" element={<LegalPage type="privacy" isRootLegal={true} />} />
       <Route path="/privacy" element={<LegalPage type="privacy" isRootLegal={true} />} />
       <Route path="/impressum" element={<LegalPage type="impressum" isRootLegal={true} />} />
+      <Route path="/terms" element={<LegalPage type="terms" isRootLegal={true} />} />
+      <Route path="/about" element={<LegalPage type="about" isRootLegal={true} />} />
+      <Route path="/contact" element={<LegalPage type="contact" isRootLegal={true} />} />
       <Route path="/admin" element={<AdminDashboard />} />
       <Route path="/:locale/admin" element={<AdminDashboard />} />
       <Route path="/:locale" element={<MarketCatalogPage storeFilter={null} />} />

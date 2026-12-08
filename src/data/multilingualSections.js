@@ -482,10 +482,234 @@ export const SECTION_I18N = {
   ...NATIONAL_LANG_SECTIONS
 };
 
+const NAV_FAQ_BY_LANG = {
+  en: 'Frequently Asked Questions (FAQ)',
+  es: 'Preguntas Frecuentes (FAQ)',
+  pt: 'Perguntas Frequentes (FAQ)',
+  fr: 'Foire aux questions (FAQ)',
+  de: 'Häufig gestellte Fragen (FAQ)',
+  it: 'Domande frequenti (FAQ)',
+  nl: 'Veelgestelde vragen (FAQ)',
+  pl: 'Często zadawane pytania (FAQ)',
+  ja: 'よくある質問（FAQ）',
+  ko: '자주 묻는 질문(FAQ)',
+  ar: 'الأسئلة الشائعة (FAQ)',
+  zh: '常见问题 (FAQ)',
+  ru: 'Частые вопросы (FAQ)',
+  tr: 'Sıkça Sorulan Sorular (SSS)',
+  sv: 'Vanliga frågor (FAQ)',
+  no: 'Ofte stilte spørsmål (FAQ)',
+  da: 'Ofte stillede spørgsmål (FAQ)',
+  fi: 'Usein kysytyt kysymykset (FAQ)',
+  el: 'Συχνές ερωτήσεις (FAQ)',
+  cs: 'Často kladené dotazy (FAQ)',
+  ro: 'Întrebări frecvente (FAQ)',
+  hu: 'Gyakori kérdések (GYIK)',
+  uk: 'Часті запитання (FAQ)',
+  th: 'คำถามที่พบบ่อย (FAQ)',
+  vi: 'Câu hỏi thường gặp (FAQ)',
+  he: 'שאלות נפוצות (FAQ)',
+  ms: 'Soalan Lazim (FAQ)'
+};
+
+const MARKET_UI_BY_LANG = {
+  en: {
+    topMarketsLabel: (n) => `Top markets (${n})`,
+    searchCountryBtn: (n) => `Search another country (${n} available)...`,
+    viewAllCountriesLabel: (total, extra) => `View all ${total} countries & regions (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} of ${total} countries & lockers`,
+    topMarketsHint: (total) => `Top markets · Type to search all ${total} countries`
+  },
+  es: {
+    topMarketsLabel: (n) => `Mercados populares (${n})`,
+    searchCountryBtn: (n) => `Buscar otro país (${n} disponibles)...`,
+    viewAllCountriesLabel: (total, extra) => `Ver los ${total} países y regiones (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} de ${total} países y casilleros`,
+    topMarketsHint: (total) => `Países populares · Escribe para buscar entre los ${total} países`
+  },
+  pt: {
+    topMarketsLabel: (n) => `Principais mercados (${n})`,
+    searchCountryBtn: (n) => `Buscar outro país (${n} disponíveis)...`,
+    viewAllCountriesLabel: (total, extra) => `Ver todos os ${total} países e regiões (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} de ${total} países e redirecionadores`,
+    topMarketsHint: (total) => `Mercados populares · Digite para buscar entre ${total} países`
+  },
+  fr: {
+    topMarketsLabel: (n) => `Marchés principaux (${n})`,
+    searchCountryBtn: (n) => `Rechercher un autre pays (${n} disponibles)...`,
+    viewAllCountriesLabel: (total, extra) => `Voir les ${total} pays et régions (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} sur ${total} pays et casiers`,
+    topMarketsHint: (total) => `Marchés populaires · Tapez pour chercher parmi ${total} pays`
+  },
+  de: {
+    topMarketsLabel: (n) => `Wichtigste Märkte (${n})`,
+    searchCountryBtn: (n) => `Anderes Land suchen (${n} verfügbar)...`,
+    viewAllCountriesLabel: (total, extra) => `Alle ${total} Länder & Regionen anzeigen (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} von ${total} Ländern & Lockern`,
+    topMarketsHint: (total) => `Top-Märkte · Tippen zum Suchen in ${total} Ländern`
+  },
+  it: {
+    topMarketsLabel: (n) => `Mercati principali (${n})`,
+    searchCountryBtn: (n) => `Cerca un altro paese (${n} disponibili)...`,
+    viewAllCountriesLabel: (total, extra) => `Vedi tutti i ${total} paesi e regioni (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} di ${total} paesi e locker`,
+    topMarketsHint: (total) => `Mercati principali · Scrivi per cercare tra ${total} paesi`
+  },
+  nl: {
+    topMarketsLabel: (n) => `Belangrijkste markten (${n})`,
+    searchCountryBtn: (n) => `Zoek een ander land (${n} beschikbaar)...`,
+    viewAllCountriesLabel: (total, extra) => `Bekijk alle ${total} landen en regio's (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} van ${total} landen en lockers`,
+    topMarketsHint: (total) => `Populaire markten · Typ om in ${total} landen te zoeken`
+  },
+  pl: {
+    topMarketsLabel: (n) => `Główne rynki (${n})`,
+    searchCountryBtn: (n) => `Wyszukaj inny kraj (${n} dostępnych)...`,
+    viewAllCountriesLabel: (total, extra) => `Zobacz wszystkie ${total} kraje i regiony (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} z ${total} krajów i skrytek`,
+    topMarketsHint: (total) => `Popularne rynki · Wpisz, aby przeszukać ${total} krajów`
+  },
+  ru: {
+    topMarketsLabel: (n) => `Популярные рынки (${n})`,
+    searchCountryBtn: (n) => `Найти другую страну (доступно ${n})...`,
+    viewAllCountriesLabel: (total, extra) => `Показать все ${total} стран и регионов (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} из ${total} стран и складов`,
+    topMarketsHint: (total) => `Основные рынки · Введите название для поиска по ${total} странам`
+  },
+  uk: {
+    topMarketsLabel: (n) => `Популярні ринки (${n})`,
+    searchCountryBtn: (n) => `Знайти іншу країну (доступно ${n})...`,
+    viewAllCountriesLabel: (total, extra) => `Переглянути всі ${total} країн і регіонів (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} із ${total} країн і складів`,
+    topMarketsHint: (total) => `Основні ринки · Введіть запит для пошуку серед ${total} країн`
+  },
+  ja: {
+    topMarketsLabel: (n) => `主要マーケット（${n}）`,
+    searchCountryBtn: (n) => `別の国を検索（全${n}地域）...`,
+    viewAllCountriesLabel: (total, extra) => `全 ${total} カ国・地域を表示（+${extra}）`,
+    countriesFoundLabel: (found, total) => `${total} 件中 ${found} 件の国・ロッカー`,
+    topMarketsHint: (total) => `主要マーケット・入力して全 ${total} カ国を検索`
+  },
+  ko: {
+    topMarketsLabel: (n) => `주요 시장 (${n})`,
+    searchCountryBtn: (n) => `다른 국가 검색 (${n}개 지원)...`,
+    viewAllCountriesLabel: (total, extra) => `전체 ${total}개 국가 및 지역 보기 (+${extra})`,
+    countriesFoundLabel: (found, total) => `${total}개 중 ${found}개 국가 및 배대지`,
+    topMarketsHint: (total) => `주요 국가 · 입력하여 전체 ${total}개 국가 검색`
+  },
+  zh: {
+    topMarketsLabel: (n) => `热门市场 (${n})`,
+    searchCountryBtn: (n) => `搜索其他国家（共 ${n} 个）...`,
+    viewAllCountriesLabel: (total, extra) => `查看全部 ${total} 个国家与地区 (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} / ${total} 个国家与转运仓`,
+    topMarketsHint: (total) => `热门市场 · 输入关键词搜索全部 ${total} 个国家`
+  },
+  ar: {
+    topMarketsLabel: (n) => `الأسواق الرئيسية (${n})`,
+    searchCountryBtn: (n) => `ابحث عن دولة أخرى (${n} متاحة)...`,
+    viewAllCountriesLabel: (total, extra) => `عرض جميع الدول والمناطق البالغ عددها ${total} (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} من أصل ${total} دولة وصندوق بريد`,
+    topMarketsHint: (total) => `أهم الأسواق · اكتب للبحث في جميع الدول (${total})`
+  },
+  he: {
+    topMarketsLabel: (n) => `שווקים מובילים (${n})`,
+    searchCountryBtn: (n) => `חפש מדינה אחרת (${n} זמינות)...`,
+    viewAllCountriesLabel: (total, extra) => `צפה בכל ${total} המדינות והאזורים (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} מתוך ${total} מדינות וכתובות שילוח`,
+    topMarketsHint: (total) => `שווקים מובילים · הקלד לחיפוש בכל ${total} המדינות`
+  },
+  tr: {
+    topMarketsLabel: (n) => `Öne çıkan pazarlar (${n})`,
+    searchCountryBtn: (n) => `Başka ülke ara (${n} mevcut)...`,
+    viewAllCountriesLabel: (total, extra) => `Tüm ${total} ülke ve bölgeyi gör (+${extra})`,
+    countriesFoundLabel: (found, total) => `${total} ülke ve kargo adresinden ${found} tanesi`,
+    topMarketsHint: (total) => `Popüler pazarlar · ${total} ülkede aramak için yazın`
+  },
+  sv: {
+    topMarketsLabel: (n) => `Populära marknader (${n})`,
+    searchCountryBtn: (n) => `Sök ett annat land (${n} tillgängliga)...`,
+    viewAllCountriesLabel: (total, extra) => `Visa alla ${total} länder och regioner (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} av ${total} länder och vidarebefordring`,
+    topMarketsHint: (total) => `Toppmarknader · Skriv för att söka bland ${total} länder`
+  },
+  no: {
+    topMarketsLabel: (n) => `Populære markeder (${n})`,
+    searchCountryBtn: (n) => `Søk etter et annet land (${n} tilgjengelige)...`,
+    viewAllCountriesLabel: (total, extra) => `Vis alle ${total} land og regioner (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} av ${total} land og videresendingsadresser`,
+    topMarketsHint: (total) => `Toppmarkeder · Skriv for å søke i ${total} land`
+  },
+  da: {
+    topMarketsLabel: (n) => `Populære markeder (${n})`,
+    searchCountryBtn: (n) => `Søg efter et andet land (${n} tilgængelige)...`,
+    viewAllCountriesLabel: (total, extra) => `Vis alle ${total} lande og regioner (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} af ${total} lande og pakkebokse`,
+    topMarketsHint: (total) => `Topmarkeder · Skriv for at søge i ${total} lande`
+  },
+  fi: {
+    topMarketsLabel: (n) => `Suositut markkinat (${n})`,
+    searchCountryBtn: (n) => `Etsi toinen maa (${n} saatavilla)...`,
+    viewAllCountriesLabel: (total, extra) => `Näytä kaikki ${total} maata ja aluetta (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} / ${total} maata ja edelleenlähetysosoitetta`,
+    topMarketsHint: (total) => `Päämarkkinat · Kirjoita hakeaksesi ${total} maasta`
+  },
+  el: {
+    topMarketsLabel: (n) => `Κύριες αγορές (${n})`,
+    searchCountryBtn: (n) => `Αναζήτηση άλλης χώρας (${n} διαθέσιμες)...`,
+    viewAllCountriesLabel: (total, extra) => `Προβολή όλων των ${total} χωρών και περιοχών (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} από ${total} χώρες και θυρίδες`,
+    topMarketsHint: (total) => `Κύριες αγορές · Πληκτρολογήστε για αναζήτηση σε ${total} χώρες`
+  },
+  cs: {
+    topMarketsLabel: (n) => `Hlavní trhy (${n})`,
+    searchCountryBtn: (n) => `Hledat jinou zemi (${n} dostupných)...`,
+    viewAllCountriesLabel: (total, extra) => `Zobrazit všech ${total} zemí a regionů (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} z ${total} zemí a schránek`,
+    topMarketsHint: (total) => `Hlavní trhy · Pište pro vyhledání v ${total} zemích`
+  },
+  ro: {
+    topMarketsLabel: (n) => `Piețe principale (${n})`,
+    searchCountryBtn: (n) => `Caută altă țară (${n} disponibile)...`,
+    viewAllCountriesLabel: (total, extra) => `Vezi toate cele ${total} țări și regiuni (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} din ${total} țări și adrese`,
+    topMarketsHint: (total) => `Piețe populare · Tastează pentru a căuta în ${total} țări`
+  },
+  hu: {
+    topMarketsLabel: (n) => `Kiemelt piacok (${n})`,
+    searchCountryBtn: (n) => `Másik ország keresése (${n} elérhető)...`,
+    viewAllCountriesLabel: (total, extra) => `Mind a(z) ${total} ország és régió megtekintése (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} / ${total} ország és csomagpont`,
+    topMarketsHint: (total) => `Kiemelt piacok · Gépeljen a(z) ${total} ország közötti kereséshez`
+  },
+  th: {
+    topMarketsLabel: (n) => `ตลาดยอดนิยม (${n})`,
+    searchCountryBtn: (n) => `ค้นหาประเทศอื่น (รองรับ ${n} แห่ง)...`,
+    viewAllCountriesLabel: (total, extra) => `ดูทั้งหมด ${total} ประเทศและภูมิภาค (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} จาก ${total} ประเทศและที่อยู่จัดส่ง`,
+    topMarketsHint: (total) => `ตลาดหลัก · พิมพ์เพื่อค้นหาจาก ${total} ประเทศ`
+  },
+  vi: {
+    topMarketsLabel: (n) => `Thị trường phổ biến (${n})`,
+    searchCountryBtn: (n) => `Tìm quốc gia khác (có ${n} nơi)...`,
+    viewAllCountriesLabel: (total, extra) => `Xem tất cả ${total} quốc gia & khu vực (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} trên ${total} quốc gia & kho nhận hàng`,
+    topMarketsHint: (total) => `Thị trường chính · Nhập để tìm trong ${total} quốc gia`
+  },
+  ms: {
+    topMarketsLabel: (n) => `Pasaran utama (${n})`,
+    searchCountryBtn: (n) => `Cari negara lain (${n} tersedia)...`,
+    viewAllCountriesLabel: (total, extra) => `Lihat semua ${total} negara & wilayah (+${extra})`,
+    countriesFoundLabel: (found, total) => `${found} daripada ${total} negara & alamat kargo`,
+    topMarketsHint: (total) => `Pasaran popular · Taip untuk mencari dalam ${total} negara`
+  }
+};
+
 export function getSectionText(lang = 'en') {
   const base = SECTION_I18N[lang] || SECTION_I18N.en;
+  const marketUi = MARKET_UI_BY_LANG[lang] || MARKET_UI_BY_LANG.en;
   return {
-    navFaq: lang === 'es' ? 'Preguntas Frecuentes (FAQ)' : 'Frequently Asked Questions (FAQ)',
+    navFaq: NAV_FAQ_BY_LANG[lang] || NAV_FAQ_BY_LANG.en,
+    ...marketUi,
     ...base
   };
 }
@@ -1068,6 +1292,14 @@ export function resolveCanonicalCategory(rawSlug) {
 export function translatePathToLocale(pathname, newLocaleConfig) {
   const parts = pathname.split('/').filter(Boolean);
   if (parts.length === 0) return `/${newLocaleConfig.code}`;
+
+  if (parts.length === 1) {
+    const rootPageKey = resolvePageKeyFromSlug(parts[0]);
+    if (rootPageKey) {
+      return getLocalizedPath(newLocaleConfig, rootPageKey);
+    }
+  }
+
   parts[0] = newLocaleConfig.code;
 
   // /:locale/:sectionSlug

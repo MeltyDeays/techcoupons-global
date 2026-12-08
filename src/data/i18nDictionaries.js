@@ -977,7 +977,31 @@ export const LANGUAGE_PACKS = {
 const IMPRESSUM_TITLES = {
   en: 'Impressum (Legal Notice)',
   es: 'Impressum (Aviso Legal)',
-  de: 'Impressum'
+  de: 'Impressum',
+  fr: 'Impressum (Mentions Légales)',
+  pt: 'Impressum (Aviso Legal)',
+  it: 'Impressum (Note Legali)',
+  nl: 'Impressum (Colofon)',
+  pl: 'Impressum (Nota prawna)',
+  ru: 'Impressum (Правовая информация)',
+  uk: 'Impressum (Правова інформація)',
+  ja: 'Impressum（運営者情報・法的表記）',
+  ko: 'Impressum (법적 고지)',
+  zh: 'Impressum（法律声明）',
+  ar: 'Impressum (الإشعار القانوني)',
+  he: 'Impressum (הודעה משפטית)',
+  tr: 'Impressum (Yasal Bildirim)',
+  sv: 'Impressum (Juridisk information)',
+  no: 'Impressum (Juridisk informasjon)',
+  da: 'Impressum (Juridisk meddelelse)',
+  fi: 'Impressum (Oikeudelliset tiedot)',
+  el: 'Impressum (Νομική Σημείωση)',
+  cs: 'Impressum (Právní údaje)',
+  ro: 'Impressum (Mențiuni legale)',
+  hu: 'Impressum (Impresszum)',
+  th: 'Impressum (ข้อมูลทางกฎหมาย)',
+  vi: 'Impressum (Thông báo pháp lý)',
+  ms: 'Impressum (Notis Undang-undang)'
 };
 
 for (const [langKey, pack] of Object.entries(LANGUAGE_PACKS)) {
@@ -990,6 +1014,9 @@ for (const [langKey, pack] of Object.entries(LANGUAGE_PACKS)) {
   if (pack.legal) {
     if (!pack.legal.impressumTitle) {
       pack.legal.impressumTitle = IMPRESSUM_TITLES[langKey] || 'Impressum';
+    }
+    if (pack.legal.aboutBody) {
+      pack.legal.aboutBody = pack.legal.aboutBody.replace(/\b23\b/g, '66');
     }
     if (pack.legal.contactBody) {
       pack.legal.contactBody = pack.legal.contactBody.replace(

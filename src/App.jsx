@@ -873,9 +873,21 @@ export function LegalPage({ type, isRootLegal = false }) {
       body: structuredDoc?.subtitle || '',
       suffix: `/${routeSlugs.impressum || 'impressum'}`
     },
-    terms: { title: legal.termsTitle, body: legal.termsBody, suffix: `/${routeSlugs.terms}` },
-    about: { title: legal.aboutTitle, body: legal.aboutBody, suffix: `/${routeSlugs.about}` },
-    contact: { title: legal.contactTitle, body: legal.contactBody, suffix: `/${routeSlugs.contact}` },
+    terms: {
+      title: structuredDoc?.title || legal.termsTitle,
+      body: structuredDoc?.subtitle || legal.termsBody,
+      suffix: `/${routeSlugs.terms}`
+    },
+    about: {
+      title: structuredDoc?.title || legal.aboutTitle,
+      body: structuredDoc?.subtitle || legal.aboutBody,
+      suffix: `/${routeSlugs.about}`
+    },
+    contact: {
+      title: structuredDoc?.title || legal.contactTitle,
+      body: structuredDoc?.subtitle || legal.contactBody,
+      suffix: `/${routeSlugs.contact}`
+    },
     faq: {
       title: faqMeta.title.replace(/\s*\|\s*CuponesTech$/, ''),
       body: faqMeta.description,
@@ -887,6 +899,13 @@ export function LegalPage({ type, isRootLegal = false }) {
   const crossLinkTo = isRootLegal
     ? (type === 'impressum' ? '/privacy-policy' : '/impressum')
     : getLocalizedPath(localeConfig, type === 'impressum' ? 'privacy' : 'impressum');
+  const legalNavLinks = [
+    { key: 'privacy', label: legal.privacyTitle, to: isRootLegal ? '/privacy-policy' : getLocalizedPath(localeConfig, 'privacy') },
+    { key: 'impressum', label: legal.impressumTitle || 'Impressum', to: isRootLegal ? '/impressum' : getLocalizedPath(localeConfig, 'impressum') },
+    { key: 'terms', label: legal.termsTitle, to: isRootLegal ? '/terms' : getLocalizedPath(localeConfig, 'terms') },
+    { key: 'about', label: legal.aboutTitle, to: isRootLegal ? '/about' : getLocalizedPath(localeConfig, 'about') },
+    { key: 'contact', label: legal.contactTitle, to: isRootLegal ? '/contact' : getLocalizedPath(localeConfig, 'contact') }
+  ];
 
   return (
     <Layout localeConfig={localeConfig} activeSection="legal">
@@ -902,16 +921,28 @@ export function LegalPage({ type, isRootLegal = false }) {
           <h1 className="text-2xl md:text-3xl font-extrabold text-[#1F1B18]">{current.title}</h1>
           {structuredDoc && (
             <span className="rounded-lg border border-[#D8C8B4] bg-[#F6F2EA] px-3 py-1 text-xs font-bold text-[#574B40]">
-              {localeConfig.lang === 'es' ? 'Actualizado:' : localeConfig.lang === 'de' ? 'Stand:' : 'Last updated:'} {structuredDoc.lastUpdated}
+              {structuredDoc.uiLabels.updated} {structuredDoc.lastUpdated}
             </span>
           )}
         </div>
-        <p className="text-sm md:text-base leading-relaxed text-[#574B40] mb-6">{current.body}</p>
+        <p className="text-sm md:text-base leading-relaxed text-[#574B40] mb-5">{current.body}</p>
 
-        {structuredDoc?.localizedIntro && (
-          <p className="mb-6 rounded-xl border border-[#E5DAC9] bg-[#F6F2EA] p-4 text-sm leading-relaxed text-[#574B40]">
-            {structuredDoc.localizedIntro}
-          </p>
+        {!isFaq && (
+          <nav className="mb-6 flex flex-wrap gap-1.5" aria-label={ui.legalHeader}>
+            {legalNavLinks.map((item) => (
+              <Link
+                key={item.key}
+                to={item.to}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                  type === item.key
+                    ? 'border-[#B85332] bg-[#B85332] text-[#FCF9F4]'
+                    : 'border-[#D8C8B4] bg-[#F6F2EA] text-[#574B40] hover:border-[#B85332] hover:text-[#1F1B18]'
+                }`}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
         )}
 
         {structuredDoc && (
@@ -931,12 +962,12 @@ export function LegalPage({ type, isRootLegal = false }) {
               <p><strong>{structuredDoc.operator.name}</strong> — {structuredDoc.operator.platformName}</p>
               <p>{structuredDoc.operator.fullAddress}</p>
               <p>
-                Email:{' '}
+                {structuredDoc.uiLabels.email}{' '}
                 <a href={`mailto:${structuredDoc.operator.email}`} className="font-semibold text-[#B85332] underline">
                   {structuredDoc.operator.email}
                 </a>
                 {' · '}
-                Tel:{' '}
+                {structuredDoc.uiLabels.phone}{' '}
                 <a href={`tel:${structuredDoc.operator.phoneHref}`} className="font-semibold text-[#1F1B18] underline">
                   {structuredDoc.operator.phone}
                 </a>
