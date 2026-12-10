@@ -88,7 +88,23 @@ describe('SEO Metadata, BreadcrumbList & IndexNow (locales.js / indexnow.js)', (
       validUntil: '2026-12-31'
     };
 
-    const homeSchemas = buildStructuredData(us, [cartCoupon], 'https://cuponestech.tech/en-us', { type: 'home' });
+    const mockLiveDeals = CATEGORY_SLUGS.map((slug, idx) => ({
+      id: `live-deal-${idx}`,
+      ProductId: `10050000${idx}`,
+      'Image Url': `https://img.test/${slug}.jpg`,
+      'Product Desc': `Mock Product ${slug}`,
+      'Origin Price': 'USD 40.00',
+      'Discount Price': 'USD 20.00',
+      Discount: '50%',
+      Currency: 'USD',
+      'Promotion Url': `https://s.click.aliexpress.com/e/_${slug}`,
+      category: slug,
+      countries: ['global']
+    }));
+
+    const homeSchemas = buildStructuredData(us, [cartCoupon], 'https://cuponestech.tech/en-us', { type: 'home' }, [], {
+      liveDeals: mockLiveDeals
+    });
     const homeList = homeSchemas.find((s) => s['@type'] === 'ItemList');
     assert.ok(homeList, 'Home debe emitir ItemList');
 
@@ -96,7 +112,7 @@ describe('SEO Metadata, BreadcrumbList & IndexNow (locales.js / indexnow.js)', (
     assert.equal('category' in firstProduct, false, 'Cupón sin categoría debe omitir Product.category');
 
     const dealProducts = homeList.itemListElement.slice(1).map((el) => el.item);
-    assert.ok(dealProducts.length > 0, 'Home debe incluir deals de respaldo');
+    assert.ok(dealProducts.length > 0, 'Home debe incluir deals de BD');
     for (const dealProduct of dealProducts) {
       assert.equal(dealProduct.category?.['@type'], 'CategoryCode');
       assert.equal(
@@ -111,7 +127,9 @@ describe('SEO Metadata, BreadcrumbList & IndexNow (locales.js / indexnow.js)', (
         us,
         [],
         `https://cuponestech.tech/en-us/aliexpress/category/${slug}`,
-        { type: 'category', storeFilter: 'aliexpress', slug }
+        { type: 'category', storeFilter: 'aliexpress', slug },
+        [],
+        { liveDeals: mockLiveDeals }
       );
       const catList = catSchemas.find((s) => s['@type'] === 'ItemList');
       assert.ok(catList?.itemListElement?.length > 0, `Categoría ${slug} debe emitir productos`);

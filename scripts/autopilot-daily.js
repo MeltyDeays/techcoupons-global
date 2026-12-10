@@ -12,7 +12,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fetchAdmitadActiveCoupons } from '../src/data/affiliateClients.js';
-import { parseAndValidateFeed } from './ingest-coupons.js';
+import { parseAndValidateFeed, enrichCampaignsWithPortalsLinks } from './ingest-coupons.js';
 import { parseAdmitadXml } from './ingest-admitad-xml.js';
 import {
   upsertCouponToDB,
@@ -22,15 +22,21 @@ import { refreshActiveProductsInDB } from '../src/data/productRefresh.js';
 
 const __filename = fileURLToPath(import.meta.url);
 
-export async function runDailyAutopilot() {
+export async function runDailyAutopilot({ mode = 'all' } = {}) {
+  const activeMode = String(mode || 'all').toLowerCase();
+  const runCoupons = activeMode === 'all' || activeMode === 'coupons';
+  const runCampaigns = activeMode === 'all' || activeMode === 'campaigns';
+  const runProducts = activeMode === 'all' || activeMode === 'products';
+
   const summary = {
     timestamp: new Date().toISOString(),
-    coupons: { status: 'STANDBY', fetched: 0, cartValid: 0, saved: 0 },
-    productsRefresh: { status: 'STANDBY' },
+    mode: activeMode,
+    coupons: { status: runCoupons || runCampaigns ? 'STANDBY' : 'SKIPPED', fetched: 0, cartValid: 0, campaignsValid: 0, saved: 0 },
+    productsRefresh: { status: runProducts ? 'STANDBY' : 'SKIPPED' },
     prune: { prunedNoDiscount: 0, prunedOverflow: 0, totalPruned: 0 }
   };
 
-  // 1. Cupones Admitad (OAuth2 primario, XML respaldo)
+  // 1. Cupones y Campañas Admitad (OAuth2 primario, XML respaldo)
   const admitadXmlUrl = process.env.ADMITAD_COUPONS_XML_URL;
   const admitadToken = process.env.ADMITAD_API_TOKEN;
   const admitadClientId = process.env.ADMITAD_CLIENT_ID;
@@ -38,9 +44,10 @@ export async function runDailyAutopilot() {
   const admitadWebsiteId = process.env.ADMITAD_WEBSITE_ID;
 
   let cartCoupons = [];
+  let enrichedCampaigns = [];
   let admitadOk = false;
 
-  if (admitadToken || (admitadClientId && admitadClientSecret)) {
+  if ((runCoupons || runCampaigns) && (admitadToken || (admitadClientId && admitadClientSecret))) {
     try {
       const rawCoupons = await fetchAdmitadActiveCoupons({
         token: admitadToken,
@@ -50,12 +57,21 @@ export async function runDailyAutopilot() {
         limit: 500
       });
       const { valid } = parseAndValidateFeed(rawCoupons, 'admitad', { allowUpcoming: true });
-      cartCoupons = valid.filter((c) => c.couponScope === 'cart');
+      cartCoupons = runCoupons ? valid.filter((c) => c.couponScope === 'cart') : [];
+      const rawCampaigns = runCampaigns ? valid.filter((c) => c.couponScope === 'campaign') : [];
+      enrichedCampaigns = runCampaigns
+        ? await enrichCampaignsWithPortalsLinks(rawCampaigns, {
+            appKey: process.env.ALI_APP_KEY,
+            appSecret: process.env.ALI_APP_SECRET,
+            trackingId: process.env.ALI_TRACKING_ID || 'default'
+          })
+        : [];
       summary.coupons = {
         status: 'CONNECTED',
         source: 'OAUTH2_API',
         fetched: rawCoupons.length,
         cartValid: cartCoupons.length,
+        campaignsValid: enrichedCampaigns.length,
         saved: 0
       };
       admitadOk = true;
@@ -64,18 +80,27 @@ export async function runDailyAutopilot() {
     }
   }
 
-  if (!admitadOk && admitadXmlUrl) {
+  if ((runCoupons || runCampaigns) && !admitadOk && admitadXmlUrl) {
     try {
       const resp = await fetch(admitadXmlUrl);
       if (resp.ok) {
         const xmlText = await resp.text();
         const parsed = parseAdmitadXml(xmlText, { allowUpcoming: true });
-        cartCoupons = parsed.valid.filter((c) => c.couponScope === 'cart');
+        cartCoupons = runCoupons ? parsed.valid.filter((c) => c.couponScope === 'cart') : [];
+        const rawCampaigns = runCampaigns ? parsed.valid.filter((c) => c.couponScope === 'campaign') : [];
+        enrichedCampaigns = runCampaigns
+          ? await enrichCampaignsWithPortalsLinks(rawCampaigns, {
+              appKey: process.env.ALI_APP_KEY,
+              appSecret: process.env.ALI_APP_SECRET,
+              trackingId: process.env.ALI_TRACKING_ID || 'default'
+            })
+          : [];
         summary.coupons = {
           status: 'CONNECTED',
           source: 'LIVE_XML_FEED',
           fetched: parsed.total,
           cartValid: cartCoupons.length,
+          campaignsValid: enrichedCampaigns.length,
           saved: 0
         };
       }
@@ -84,9 +109,10 @@ export async function runDailyAutopilot() {
     }
   }
 
-  if (process.env.DATABASE_URL && cartCoupons.length > 0) {
+  const allToSave = [...cartCoupons, ...enrichedCampaigns];
+  if (process.env.DATABASE_URL && allToSave.length > 0) {
     let saved = 0;
-    for (const c of cartCoupons) {
+    for (const c of allToSave) {
       try {
         await upsertCouponToDB(c);
         saved++;
@@ -97,12 +123,12 @@ export async function runDailyAutopilot() {
     summary.coupons.saved = saved;
   }
 
-  // 2. Refresco de precios, descuentos y disponibilidad en AliExpress
+  // 2. Refresco diario de precios, descuentos y disponibilidad en AliExpress
   const aliAppKey = process.env.ALI_APP_KEY;
   const aliAppSecret = process.env.ALI_APP_SECRET;
   const aliTrackingId = process.env.ALI_TRACKING_ID || 'default';
 
-  if (aliAppKey && aliAppSecret && process.env.DATABASE_URL) {
+  if (runProducts && aliAppKey && aliAppSecret && process.env.DATABASE_URL) {
     summary.productsRefresh = await refreshActiveProductsInDB({
       appKey: aliAppKey,
       appSecret: aliAppSecret,
@@ -112,7 +138,7 @@ export async function runDailyAutopilot() {
   }
 
   // 3. Rotación y limpieza automática de productos vencidos/excedentes
-  if (process.env.DATABASE_URL) {
+  if (runProducts && process.env.DATABASE_URL) {
     summary.prune = await pruneStaleAutoProductsInDB({
       maxPerCategory: 35,
       staleDaysWithoutDiscount: 14
@@ -123,7 +149,9 @@ export async function runDailyAutopilot() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename)) {
-  runDailyAutopilot()
+  const modeArg = process.argv.slice(2).find((a) => a.startsWith('--mode='));
+  const mode = modeArg ? modeArg.replace('--mode=', '').trim() : 'all';
+  runDailyAutopilot({ mode })
     .then((summary) => {
       console.log('=== AUTOPILOT DIARIO COMPLETADO ===');
       console.log(JSON.stringify(summary, null, 2));

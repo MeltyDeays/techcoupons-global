@@ -20,7 +20,6 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
-import ALL_DEALS from '../data/aliexpress_catalog_deals.json';
 import { getSectionText } from '../data/multilingualSections.js';
 import {
   collectCatalogCategories,
@@ -101,13 +100,13 @@ export default function HotDealsGrid({
           setDbStatus('live');
         } else {
           setLiveProducts([]);
-          setDbStatus('fallback');
+          setDbStatus('empty');
         }
       })
       .catch(() => {
         if (!active) return;
         setLiveProducts([]);
-        setDbStatus('fallback');
+        setDbStatus('empty');
       });
     return () => {
       active = false;
@@ -119,9 +118,9 @@ export default function HotDealsGrid({
   const ui = getSectionText(localeConfig.lang);
   const countryIso = String(localeConfig.iso || '').toLowerCase();
 
-  // Usar únicamente BD viva cuando hay productos activos; respaldo estático solo si BD falla o está vacía
+  // Usar únicamente BD viva (cero productos hardcodeados en el cliente)
   const allDeals = useMemo(
-    () => (dbStatus === 'loading' ? [] : selectCatalogDealsSource(liveProducts, ALL_DEALS)),
+    () => (dbStatus === 'loading' ? [] : selectCatalogDealsSource(liveProducts, [])),
     [dbStatus, liveProducts]
   );
 

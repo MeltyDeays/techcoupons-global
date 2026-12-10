@@ -39,7 +39,6 @@ import {
   buildStructuredData
 } from '../src/config/locales.js';
 import { CATEGORY_SLUGS } from '../src/data/i18nDictionaries.js';
-import STATIC_DEALS from '../src/data/aliexpress_catalog_deals.json' with { type: 'json' };
 import {
   FALLBACK_TREND_QUERIES,
   getDailyFallbackQueries,
@@ -219,10 +218,13 @@ describe('2. Localized Search Filtering & HotDealsGrid Contract', () => {
     assert.equal(filterDealsByLocalizedQuery(sampleDeals, '   ', 'fr').length, 2);
   });
 
-  it('HotDealsGrid.jsx usa exclusivamente selectCatalogDealsSource, resolveLocalizedProductTitle y filterDealsByLocalizedQuery', () => {
+  it('HotDealsGrid.jsx y locales.js consumen exclusivamente BD sin importar aliexpress_catalog_deals.json', () => {
     const gridSource = fs.readFileSync(path.join(ROOT_DIR, 'src/components/HotDealsGrid.jsx'), 'utf-8');
+    const localesSource = fs.readFileSync(path.join(ROOT_DIR, 'src/config/locales.js'), 'utf-8');
+    assert.equal(gridSource.includes('aliexpress_catalog_deals.json'), false);
+    assert.equal(localesSource.includes('aliexpress_catalog_deals.json'), false);
     assert.match(gridSource, /fetch\(['"]\/api\/products\?limit=500['"]\)/);
-    assert.match(gridSource, /selectCatalogDealsSource\(liveProducts,\s*ALL_DEALS\)/);
+    assert.match(gridSource, /selectCatalogDealsSource\(liveProducts,\s*\[\]\)/);
     assert.match(gridSource, /resolveLocalizedProductTitle\(deal,\s*localeConfig\.lang\)/);
     assert.match(gridSource, /filterDealsByLocalizedQuery\(base,\s*searchQuery,\s*localeConfig\.lang\)/);
     assert.equal(gridSource.includes('mergeCatalogDeals'), false);
@@ -247,17 +249,18 @@ describe('3. Exclusive Live DB Source (selectCatalogDealsSource, locales, preren
     }
   ];
 
-  it('selectCatalogDealsSource nunca mezcla JSON estático cuando liveDeals tiene elementos y cae en fallback solo si está vacío/nulo', () => {
-    const selectedLive = selectCatalogDealsSource(liveDeals, STATIC_DEALS);
+  it('selectCatalogDealsSource nunca mezcla fallback cuando liveDeals tiene elementos y cae en fallback solo si está vacío/nulo', () => {
+    const mockFallback = [{ ProductId: 'fallback-1', 'Product Desc': 'Fallback' }];
+    const selectedLive = selectCatalogDealsSource(liveDeals, mockFallback);
     assert.equal(selectedLive.length, 1);
     assert.equal(selectedLive[0].ProductId, '999000111');
 
-    assert.equal(selectCatalogDealsSource([], STATIC_DEALS).length, STATIC_DEALS.length);
-    assert.equal(selectCatalogDealsSource(null, STATIC_DEALS).length, STATIC_DEALS.length);
-    assert.equal(selectCatalogDealsSource(undefined, STATIC_DEALS).length, STATIC_DEALS.length);
+    assert.equal(selectCatalogDealsSource([], mockFallback).length, 1);
+    assert.equal(selectCatalogDealsSource(null, mockFallback).length, 1);
+    assert.equal(selectCatalogDealsSource(undefined, mockFallback).length, 1);
   });
 
-  it('getCatalogDealsForMarket y buildStructuredData usan solo liveDeals cuando no está vacío y localizan el título según bandera', () => {
+  it('getCatalogDealsForMarket y buildStructuredData usan solo liveDeals y devuelven vacío sin productos hardcodeados', () => {
     const frLocale = getLocaleConfig('fr-fr');
     const svLocale = getLocaleConfig('sv-se');
 
@@ -265,9 +268,8 @@ describe('3. Exclusive Live DB Source (selectCatalogDealsSource, locales, preren
     assert.equal(frDeals.length, 1);
     assert.equal(frDeals[0].ProductId, '999000111');
 
-    const fallbackDeals = getCatalogDealsForMarket(frLocale, { liveDeals: [] });
-    assert.ok(fallbackDeals.length > 1);
-    assert.equal(fallbackDeals.some((d) => d.ProductId === '999000111'), false);
+    const emptyDeals = getCatalogDealsForMarket(frLocale, { liveDeals: [] });
+    assert.deepEqual(emptyDeals, []);
 
     const frSchemas = buildStructuredData(frLocale, [], 'https://cuponestech.tech/fr-fr', { type: 'home' }, [], { liveDeals });
     const frItemList = frSchemas.find((s) => s['@type'] === 'ItemList');
@@ -279,16 +281,15 @@ describe('3. Exclusive Live DB Source (selectCatalogDealsSource, locales, preren
     assert.equal(svItemList.itemListElement[0].item.name, '[EN] Live Charger 65W');
   });
 
-  it('buildStaticBodyMarkup (prerender-and-sitemap.js) renderiza solo liveDeals con título localizado y hace fallback solo si está vacío', () => {
+  it('buildStaticBodyMarkup (prerender-and-sitemap.js) renderiza solo liveDeals con título localizado y no emite deals hardcodeados si está vacío', () => {
     const deLocale = getLocaleConfig('de-de');
     const liveHtml = buildStaticBodyMarkup(deLocale, { type: 'home', storeFilter: null }, [], { liveDeals });
 
     assert.match(liveHtml, /\[DE\] Live Charger 65W/);
-    assert.equal(liveHtml.includes(STATIC_DEALS[0]['Product Desc']), false);
 
-    const fallbackHtml = buildStaticBodyMarkup(deLocale, { type: 'home', storeFilter: null }, [], { liveDeals: [] });
-    assert.ok(fallbackHtml.includes('deal-static-card'));
-    assert.equal(fallbackHtml.includes('[DE] Live Charger 65W'), false);
+    const emptyHtml = buildStaticBodyMarkup(deLocale, { type: 'home', storeFilter: null }, [], { liveDeals: [] });
+    assert.equal(emptyHtml.includes('deal-static-card'), false);
+    assert.equal(emptyHtml.includes('[DE] Live Charger 65W'), false);
 
     const prerenderSource = fs.readFileSync(path.join(ROOT_DIR, 'scripts/prerender-and-sitemap.js'), 'utf-8');
     assert.match(prerenderSource, /getActiveProductsFromDB\(\{\s*limit:\s*500\s*\}\)/);

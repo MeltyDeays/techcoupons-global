@@ -5,7 +5,6 @@ import {
   getLocalizedCategoryPath,
   getRouteSlugsForLang
 } from '../data/multilingualSections.js';
-import ALL_DEALS from '../data/aliexpress_catalog_deals.json' with { type: 'json' };
 import {
   selectCatalogDealsSource,
   resolveLocalizedProductTitle
@@ -835,9 +834,9 @@ const GOOGLE_PRODUCT_CATEGORY_IDS = {
   'redes-wifi': '342'
 };
 
-export function getCatalogDealsForMarket(localeConfig, { categorySlug = null, limit = 16, liveDeals = null } = {}) {
+export function getCatalogDealsForMarket(localeConfig, { categorySlug = null, limit = 16, liveDeals = [] } = {}) {
   const countryIso = String(localeConfig?.iso || 'us').toLowerCase();
-  const sourceDeals = selectCatalogDealsSource(liveDeals, ALL_DEALS);
+  const sourceDeals = selectCatalogDealsSource(liveDeals, []);
   const countryDeals = sourceDeals.filter((d) => {
     const c = d.countries;
     if (!Array.isArray(c) || c.length === 0) return true;

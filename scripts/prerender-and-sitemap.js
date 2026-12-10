@@ -14,7 +14,7 @@ import {
   getRouteSuffixForLocale
 } from '../src/config/locales.js';
 import { INDEXNOW_KEY } from '../src/utils/indexnow.js';
-import { getCouponsForLocale } from '../src/data/couponsGenerator.js';
+import { getCouponsForLocale, getCampaignsForLocale } from '../src/data/couponsGenerator.js';
 import {
   getRouteSlugsForLang,
   getLocalizedCategoryPath,
@@ -113,14 +113,17 @@ function buildStaticBodyMarkup(localeConfig, route, coupons, options = {}) {
 
   const couponCardsHtml = coupons
     .map(
-      (c) => `
+      (c) => {
+        const maskedCode = c.code && c.code.length > 4 ? `${c.code.slice(0, 4)}••••` : `${String(c.code || '').slice(0, 2)}•••`;
+        return `
       <article class="coupon-static-card">
         <h3>${escapeHtml(c.title)}</h3>
         <p>${escapeHtml(c.discountLabel)} — ${escapeHtml(dict.minSpend)}: <strong>${escapeHtml(c.minSpendLabel)}</strong></p>
         <ul>${c.requirements.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul>
-        <p>${escapeHtml(ui.promoCodeLabel)} <code>${escapeHtml(c.code)}</code> (${escapeHtml(c.verifiedLabel)})</p>
+        <p>${escapeHtml(ui.promoCodeLabel)} <code>${escapeHtml(maskedCode)}</code> (${escapeHtml(c.verifiedLabel)})</p>
         <a href="${escapeHtml(c.affiliateLink)}" rel="noopener sponsored">${escapeHtml(dict.btnGoStore)}</a>
-      </article>`
+      </article>`;
+      }
     )
     .join('\n');
 
@@ -436,6 +439,7 @@ function buildLocalizedHtml(
         storeFilter: route.storeFilter || null,
         categoryFilter: route.type === 'category' ? route.slug : null,
         coupons,
+        campaigns: options?.campaigns || [],
         ...(policy.emitHreflang ? { indexableLocales: policy.hreflangLocales.map((l) => l.code) } : {})
       }).replace(/</g, '\\u003c')};</script>`
     : '';
@@ -527,21 +531,29 @@ function evaluateRoutesWithPolicies(routes, { dbCoupons = [], offersCountForRout
         ? getCouponsForLocale(
             localeConfig.code,
             { storeFilter, categoryFilter },
-            { coupons: dbCoupons.length > 0 ? dbCoupons : undefined }
+            { coupons: dbCoupons }
+          )
+        : [];
+      const campaigns = isCatalogRoute
+        ? getCampaignsForLocale(
+            localeConfig.code,
+            { storeFilter },
+            { coupons: dbCoupons }
           )
         : [];
       const offersCount = Number(offersCountForRoute(localeConfig, route)) || 0;
       const policy = resolveRouteSeoPolicy(localeConfig, route, { coupons, offersCount });
-      return { localeConfig, coupons, offersCount, isIndexable: policy.isIndexable };
+      return { localeConfig, coupons, campaigns, offersCount, isIndexable: policy.isIndexable };
     });
 
     const indexableLocales = preliminary
       .filter((item) => item.isIndexable)
       .map((item) => item.localeConfig.code);
 
-    const entries = preliminary.map(({ localeConfig, coupons, offersCount }) => ({
+    const entries = preliminary.map(({ localeConfig, coupons, campaigns, offersCount }) => ({
       localeConfig,
       coupons,
+      campaigns,
       offersCount,
       policy: resolveRouteSeoPolicy(localeConfig, route, {
         coupons,
@@ -579,7 +591,7 @@ async function runPrerenderAndSitemap() {
     try {
       const { getActiveCouponsFromDB, getActiveProductsFromDB } = await import('../src/data/dbClient.js');
       [dbCoupons, dbProducts] = await Promise.all([
-        getActiveCouponsFromDB({ limit: 1000 }),
+        getActiveCouponsFromDB({ limit: 1000, scope: 'all' }),
         getActiveProductsFromDB({ limit: 500 })
       ]);
       console.log(`[SSG] Conectado a Supabase: ${dbCoupons.length} cupones activos y ${dbProducts.length} productos activos cargados para prerenderizado.`);
@@ -613,10 +625,11 @@ async function runPrerenderAndSitemap() {
       continue;
     }
     const routeMeta = getRouteSeoMeta(route.type);
-    for (const { localeConfig, coupons, policy } of entries) {
+    for (const { localeConfig, coupons, campaigns, policy } of entries) {
       const routeSuffix = getRouteSuffixForLocale(route, localeConfig);
       const localizedHtml = buildLocalizedHtml(templateHtml, localeConfig, route, coupons, policy, defaultLocObj, {
-        liveDeals: dbProducts
+        liveDeals: dbProducts,
+        campaigns
       });
 
       const relativeFolder = path.join(localeConfig.code, routeSuffix.replace(/^\//, ''));
@@ -638,7 +651,12 @@ async function runPrerenderAndSitemap() {
   const rootCoupons = getCouponsForLocale(
     defaultLocObj.code,
     { storeFilter: null, categoryFilter: null },
-    { coupons: dbCoupons.length > 0 ? dbCoupons : undefined }
+    { coupons: dbCoupons }
+  );
+  const rootCampaigns = getCampaignsForLocale(
+    defaultLocObj.code,
+    { storeFilter: null },
+    { coupons: dbCoupons }
   );
   const rootPolicy = resolveRouteSeoPolicy(
     defaultLocObj,
@@ -652,7 +670,7 @@ async function runPrerenderAndSitemap() {
     rootCoupons,
     rootPolicy,
     defaultLocObj,
-    { liveDeals: dbProducts }
+    { liveDeals: dbProducts, campaigns: rootCampaigns }
   );
   fs.writeFileSync(path.join(DIST_DIR, 'index.html'), rootHtml, 'utf-8');
   generatedCount++;

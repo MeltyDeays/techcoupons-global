@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildActiveCouponsQuery } from '../src/data/dbClient.js';
-import { getCouponsForLocale } from '../src/data/couponsGenerator.js';
+import { getCouponsForLocale, getCampaignsForLocale } from '../src/data/couponsGenerator.js';
 
 const now = new Date('2026-11-19T12:00:00Z');
 const base = {
@@ -36,5 +36,39 @@ describe('Filtro público de coupon_scope', () => {
     const result = getCouponsForLocale('es-us', {}, { coupons: [cartRow, campaignRow], now });
     assert.equal(result.length, 1);
     assert.equal(result[0].id, 'ali-demo-1');
+  });
+
+  it('buildActiveCouponsQuery soporta scope = campaign y scope = all', () => {
+    const camp = buildActiveCouponsQuery({ country: 'us', scope: 'campaign' });
+    assert.match(camp.sql, /coupon_scope\s*=\s*'campaign'/);
+    assert.deepEqual(camp.values, ['us', 50]);
+
+    const all = buildActiveCouponsQuery({ country: 'us', scope: 'all' });
+    assert.match(all.sql, /coupon_scope\s+IN\s*\('cart',\s*'campaign'\)/);
+    assert.deepEqual(all.values, ['us', 50]);
+  });
+
+  it('getCampaignsForLocale devuelve solo campañas vigentes y excluye vencidas o cart', () => {
+    const cartRow = { ...base, id: 'ali-demo-1', code: 'DEMO5', couponScope: 'cart' };
+    const activeCamp = {
+      ...base,
+      id: 'ali-camp-active',
+      code: 'NO-CODE',
+      couponScope: 'campaign',
+      discountType: 'percent',
+      discountValue: 60,
+      minSpend: 0,
+      affiliateUrl: 'https://s.click.aliexpress.com/e/_cCamp1'
+    };
+    const expiredCamp = {
+      ...activeCamp,
+      id: 'ali-camp-expired',
+      validUntil: '2026-11-19T11:00:00Z'
+    };
+
+    const campaigns = getCampaignsForLocale('es-us', {}, { coupons: [cartRow, activeCamp, expiredCamp], now });
+    assert.equal(campaigns.length, 1);
+    assert.equal(campaigns[0].id, 'ali-camp-active');
+    assert.equal(campaigns[0].affiliateLink, 'https://s.click.aliexpress.com/e/_cCamp1');
   });
 });

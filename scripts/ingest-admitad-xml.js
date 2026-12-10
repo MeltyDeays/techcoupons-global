@@ -215,8 +215,8 @@ function parseCouponFromXml(xmlChunk, { sourceUrl = 'https://portals.aliexpress.
     affiliateUrl: AFFILIATE_CONFIG.aliexpressBaseTrackingUrl,
     category: null,
     title: {
-      es: `Descuento de ${symbol}${discountValue} en compras desde ${symbol}${minSpend} — Código ${code}`,
-      en: `${symbol}${discountValue} off orders over ${symbol}${minSpend} — Code ${code}`
+      es: `Descuento de ${symbol}${discountValue} en compras desde ${symbol}${minSpend}`,
+      en: `${symbol}${discountValue} off orders over ${symbol}${minSpend}`
     },
     notes: {
       es: `Promoción oficial verificada de AliExpress. Válido en checkout para cuentas con país de envío: ${countries.join(', ').toUpperCase()}.`,

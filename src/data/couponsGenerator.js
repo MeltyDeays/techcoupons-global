@@ -42,3 +42,34 @@ export function getCouponsForLocale(
       };
     });
 }
+
+/**
+ * Campañas promocionales directas sin código de descuento (couponScope === 'campaign').
+ */
+export function getCampaignsForLocale(
+  localeCode,
+  { storeFilter = null } = {},
+  { coupons = VERIFIED_COUPONS, now = new Date() } = {}
+) {
+  const localeConfig = getLocaleConfig(localeCode);
+  const availableStores = localeConfig.stores || ['temu', 'aliexpress'];
+
+  return getVerifiedCouponsForLocale(localeConfig, coupons, now)
+    .filter((c) => {
+      if (!availableStores.includes(c.store)) return false;
+      if (c.couponScope !== 'campaign') return false;
+      if (storeFilter && c.store !== storeFilter) return false;
+      return true;
+    })
+    .map((c) => {
+      const configured = c.store === 'temu'
+        ? AFFILIATE_CONFIG.temuBaseTrackingUrl
+        : AFFILIATE_CONFIG.aliexpressBaseTrackingUrl;
+      return {
+        ...c,
+        currencyCode: c.currency,
+        numericPrice: c.discountValue,
+        affiliateLink: c.affiliateUrl || configured || OFFICIAL_STORE_URL[c.store]
+      };
+    });
+}

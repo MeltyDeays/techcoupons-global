@@ -33,6 +33,8 @@
  *   notes: { es: '...', en: '...' }    // exclusiones / condiciones extra (opcional)
  * }
  */
+import { getCouponLabels, formatLocalizedCouponTitle, stripPromoCodeFromText } from './couponLabelsI18n.js';
+
 export const VERIFIED_COUPONS = [];
 
 export const MAX_VERIFIED_AGE_DAYS = 7;
@@ -79,34 +81,6 @@ export function validateCoupon(c, now = new Date(), { allowUpcoming = false, max
   return errors;
 }
 
-// shortcut: etiquetas solo es/en (resto de idiomas cae a en), traducir cuando haya cupones publicados.
-const LABELS = {
-  es: {
-    country: (list) => `Cuenta y envío en: ${list}`,
-    userType: { all: 'Válido para todos los usuarios', new: 'Solo cuentas nuevas (primera compra)', existing: 'Solo cuentas con compras previas' },
-    minSpend: (v) => `Compra mínima ${v} en productos (sin envío ni impuestos)`,
-    noMin: 'Sin compra mínima',
-    channel: { app: 'Solo en la app', web: 'Solo en la web', both: 'App y web' },
-    validUntil: (d) => `Válido hasta ${d}`,
-    maxDiscount: (v) => `Descuento máximo ${v}`,
-    once: 'Un código por pedido',
-    verified: (d) => `Verificado el ${d}`,
-    off: 'de descuento'
-  },
-  en: {
-    country: (list) => `Account & shipping in: ${list}`,
-    userType: { all: 'Valid for all users', new: 'New accounts only (first order)', existing: 'Existing customers only' },
-    minSpend: (v) => `Minimum ${v} on items (excl. shipping & tax)`,
-    noMin: 'No minimum spend',
-    channel: { app: 'App only', web: 'Website only', both: 'App & website' },
-    validUntil: (d) => `Valid until ${d}`,
-    maxDiscount: (v) => `Max discount ${v}`,
-    once: 'One code per order',
-    verified: (d) => `Verified on ${d}`,
-    off: 'off'
-  }
-};
-
 function money(value, currency, localeCode) {
   try {
     return new Intl.NumberFormat(localeCode, { style: 'currency', currency, maximumFractionDigits: 2 }).format(value);
@@ -131,37 +105,44 @@ const isGlobalTarget = (k) => {
 /** Cupones publicables para un locale, ya con textos de requisitos listos para la UI. */
 export function getVerifiedCouponsForLocale(localeConfig, coupons = VERIFIED_COUPONS, now = new Date()) {
   const lang = localeConfig.lang;
-  const L = LABELS[lang] || LABELS.en;
+  const L = getCouponLabels(lang).req;
   const iso = String(localeConfig.iso || '').toLowerCase();
 
   return coupons
     .filter((c) => validateCoupon(c, now).length === 0)
     .filter((c) => c.countries.some((k) => isGlobalTarget(k) || k.toLowerCase().trim() === iso))
     .map((c) => {
+      const formattedVal = money(c.discountValue, c.currency, localeConfig.code);
       const discountLabel = c.discountType === 'percent'
         ? `-${c.discountValue}%`
-        : `${money(c.discountValue, c.currency, localeConfig.code)} ${L.off}`;
+        : `${formattedVal} ${L.off}`;
+      const minSpendFormatted = c.minSpend > 0 ? money(c.minSpend, c.currency, localeConfig.code) : '';
       const countryText = c.countries.some(isGlobalTarget)
-        ? (lang === 'es' ? 'Válido para todos los países admitidos (Global)' : 'Valid in all supported countries (Global)')
+        ? L.globalCountry
         : c.countries.map((k) => k.toUpperCase()).join(', ');
 
       const requirements = [
         L.country(countryText),
         L.userType[c.userType],
-        c.minSpend > 0 ? L.minSpend(money(c.minSpend, c.currency, localeConfig.code)) : L.noMin,
+        c.minSpend > 0 ? L.minSpend(minSpendFormatted) : L.noMin,
         c.maxDiscount > 0 ? L.maxDiscount(money(c.maxDiscount, c.currency, localeConfig.code)) : null,
         L.channel[c.channel],
         L.once,
         L.validUntil(shortDate(c.validUntil, localeConfig.code))
       ].filter(Boolean);
 
+      const rawNote = c.notes?.[lang] || c.notes?.en || c.notes?.es || null;
+      const appliesToText = c.couponScope === 'campaign'
+        ? rawNote
+        : (stripPromoCodeFromText(rawNote, c.code) || null);
+
       return {
         ...c,
         expiresAt: c.validUntil,
-        title: c.title?.[lang] || c.title?.en || c.title?.es,
-        appliesToText: c.notes?.[lang] || c.notes?.en || c.notes?.es || null,
+        title: formatLocalizedCouponTitle(c, localeConfig, formattedVal, minSpendFormatted),
+        appliesToText,
         discountLabel,
-        minSpendLabel: c.minSpend > 0 ? money(c.minSpend, c.currency, localeConfig.code) : L.noMin,
+        minSpendLabel: c.minSpend > 0 ? minSpendFormatted : L.noMin,
         requirements,
         verifiedLabel: L.verified(shortDate(c.lastVerifiedAt, localeConfig.code))
       };

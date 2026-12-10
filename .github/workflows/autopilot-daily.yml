@@ -1,4 +1,4 @@
-name: Autopilot Diario (Precios, Stock y Cupones)
+name: Autopilot Diario - Productos (Cada 1 dia)
 
 on:
   schedule:
@@ -32,4 +32,4 @@ jobs:
           ADMITAD_CLIENT_SECRET: ${{ secrets.ADMITAD_CLIENT_SECRET }}
           ADMITAD_WEBSITE_ID: ${{ secrets.ADMITAD_WEBSITE_ID }}
           ADMITAD_COUPONS_XML_URL: ${{ secrets.ADMITAD_COUPONS_XML_URL }}
-        run: node scripts/autopilot-daily.js
+        run: node scripts/autopilot-daily.js --mode=products

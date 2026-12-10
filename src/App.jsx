@@ -9,7 +9,8 @@ import {
   CATEGORY_SLUGS,
   buildRouteSeoMeta
 } from './config/locales.js';
-import { getCouponsForLocale } from './data/couponsGenerator.js';
+import { getCouponsForLocale, getCampaignsForLocale } from './data/couponsGenerator.js';
+import { getCouponLabels } from './data/couponLabelsI18n.js';
 import { getLegalDocument } from './data/legalContent.js';
 import {
   getSectionText,
@@ -23,6 +24,7 @@ import { AFFILIATE_CONFIG } from './config/affiliateConfig.js';
 import Layout from './components/Layout.jsx';
 import SEOHead from './components/SEOHead.jsx';
 import CouponCard from './components/CouponCard.jsx';
+import CampaignCard from './components/CampaignCard.jsx';
 import HotDealsGrid from './components/HotDealsGrid.jsx';
 import { CouponStackingGuide, CountryFAQ } from './components/NativeSEOGuide.jsx';
 import EventCountdownBanner from './components/EventCountdownBanner.jsx';
@@ -107,6 +109,7 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
 
   const { dict } = localeConfig;
   const ui = getSectionText(localeConfig.lang);
+  const { section: couponUi, campaigns: campaignUi } = getCouponLabels(localeConfig.lang);
   const displayCountry = getLocalizedCountryName(localeConfig, localeConfig.lang);
   const hasTemuInCountry = (localeConfig.stores || ['temu', 'aliexpress']).includes('temu');
 
@@ -118,11 +121,15 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
     Array.isArray(window.__SSR_COUPONS__.coupons);
 
   const [liveCoupons, setLiveCoupons] = useState(() => (ssrMatch ? window.__SSR_COUPONS__.coupons : null));
+  const [liveCampaigns, setLiveCampaigns] = useState(() =>
+    ssrMatch && Array.isArray(window.__SSR_COUPONS__.campaigns) ? window.__SSR_COUPONS__.campaigns : null
+  );
 
   useEffect(() => {
     let active = true;
     if (!ssrMatch) {
       setLiveCoupons(null);
+      setLiveCampaigns(null);
     }
     const params = new URLSearchParams({
       locale: localeConfig.code,
@@ -134,6 +141,9 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
       .then((data) => {
         if (active && data && Array.isArray(data.coupons)) {
           setLiveCoupons(data.coupons);
+        }
+        if (active && data && Array.isArray(data.campaigns)) {
+          setLiveCampaigns(data.campaigns);
         }
       })
       .catch(() => {});
@@ -149,6 +159,10 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
         categoryFilter,
         onlyEvent1111
       });
+
+  const campaigns = liveCampaigns !== null
+    ? liveCampaigns
+    : getCampaignsForLocale(localeConfig.code, { storeFilter });
 
   const coupons = onlyEvent1111
     ? baseCoupons.filter((c) => c.eventId || c.code?.toLowerCase().includes('11') || c.id?.toLowerCase().includes('11'))
@@ -210,13 +224,11 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
           <div className="flex items-center gap-2 min-w-0">
             <TicketPercent className="h-4 w-4 text-[#B85332] shrink-0" />
             <h2 className="text-sm sm:text-base font-extrabold text-[#1F1B18] truncate">
-              {localeConfig.lang === 'es'
-                ? 'Cupones Verificados y de Bienvenida'
-                : 'Verified & Welcome Coupons'}
+              {couponUi.sectionHeading}
             </h2>
           </div>
           <span className="rounded-lg border border-[#D8C8B4] bg-[#F6F2EA] px-2.5 py-0.5 text-[11px] font-bold text-[#574B40]">
-            {coupons.length} {localeConfig.lang === 'es' ? 'activos' : 'active'}
+            {coupons.length} {couponUi.activeLabel}
           </span>
         </div>
       )}
@@ -226,7 +238,7 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
         <div className="mb-4 sm:mb-5 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-3 sm:p-3.5 shadow-xs">
           <div className="flex items-center gap-2 text-xs font-bold text-[#574B40]">
             <Users className="h-4 w-4 text-[#B85332]" />
-            <span>{localeConfig.lang === 'es' ? 'Filtrar por tipo de cuenta:' : 'Filter by account type:'}</span>
+            <span>{couponUi.filterAccountLabel}</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -239,7 +251,7 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
                   : 'bg-[#F0E9DF] text-[#574B40] hover:bg-[#E5DAC9] hover:text-[#1F1B18]'
               }`}
             >
-              {localeConfig.lang === 'es' ? 'Todos' : 'All'} ({coupons.length})
+              {couponUi.filterAll} ({coupons.length})
             </button>
 
             <button
@@ -252,7 +264,7 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
               }`}
             >
               <Users className="h-3.5 w-3.5" />
-              <span>{localeConfig.lang === 'es' ? '👥 Para Todos' : '👥 All Shoppers'}</span>
+              <span>{couponUi.filterRegular}</span>
               <span className="text-[10px] font-bold opacity-80">({regularUserCount})</span>
             </button>
 
@@ -266,7 +278,7 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
               }`}
             >
               <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
-              <span>{localeConfig.lang === 'es' ? '🌟 Nuevos Usuarios' : '🌟 New Users Only'}</span>
+              <span>{couponUi.filterNew}</span>
               <span className="text-[10px] font-bold opacity-80">({newUserCount})</span>
             </button>
           </div>
@@ -304,6 +316,33 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
             <CouponCard key={coupon.id} coupon={coupon} localeConfig={localeConfig} />
           ))}
         </div>
+      )}
+
+      {!isTemuOnly && campaigns.length > 0 && (
+        <section id="campanas-directas" className="mt-8 scroll-mt-20">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] px-4 py-3 shadow-xs">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#B85332] shrink-0" />
+                <h3 className="text-sm sm:text-base font-extrabold text-[#1F1B18]">
+                  {campaignUi.heading}
+                </h3>
+              </div>
+              <p className="mt-0.5 text-xs text-[#6E6055]">
+                {campaignUi.subtitle}
+              </p>
+            </div>
+            <span className="rounded-lg border border-[#D8C8B4] bg-[#F6F2EA] px-2.5 py-0.5 text-[11px] font-bold text-[#574B40] shrink-0">
+              {campaigns.length} {campaignUi.activeLabel}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 w-full">
+            {campaigns.map((campaign) => (
+              <CampaignCard key={campaign.id} campaign={campaign} localeConfig={localeConfig} />
+            ))}
+          </div>
+        </section>
       )}
     </section>
   );
@@ -352,9 +391,7 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
             >
               <TicketPercent className="h-3.5 w-3.5" />
               <span>
-                {localeConfig.lang === 'es'
-                  ? `Ver ${coupons.length} cupones activos ↓`
-                  : `View ${coupons.length} active coupons ↓`}
+                {couponUi.jumpToCouponsBtn(coupons.length)}
               </span>
             </a>
           )}
@@ -389,7 +426,7 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={
               localeConfig.lang === 'es'
-                ? 'Buscar productos (GameSir, Aula F75, UGREEN, mouse, teclados...) o cupones'
+                ? couponUi.searchDealsPlaceholder
                 : ui.searchPlaceholder(localeConfig.currencyCode)
             }
             className="w-full rounded-xl border border-[#C7B6A2] bg-[#F6F2EA] pl-12 pr-10 py-2.5 text-xs sm:text-sm text-[#1F1B18] placeholder-[#8C7D70] focus:border-[#B85332] focus:outline-none [&::-webkit-search-cancel-button]:hidden"
@@ -484,6 +521,7 @@ export function DynamicsPage() {
 
   const { dict } = localeConfig;
   const ui = getSectionText(localeConfig.lang);
+  const { section: couponUi } = getCouponLabels(localeConfig.lang);
   const dyn = ui.dynamics;
   const routeSlugs = getRouteSlugsForLang(localeConfig.lang);
   const displayCountry = getLocalizedCountryName(localeConfig, localeConfig.lang);

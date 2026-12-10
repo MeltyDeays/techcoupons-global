@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { getSectionText } from '../data/multilingualSections.js';
+import { getCouponLabels } from '../data/couponLabelsI18n.js';
 import { resolveCouponExpiration, isNewUserCoupon } from '../data/couponLifecycle.js';
 import {
   Copy,
@@ -41,13 +42,13 @@ const CATEGORY_ICONS = {
   'redes-wifi': Wifi
 };
 
-function formatExpirationLabel(info, localeConfig, dict) {
+export function formatExpirationLabel(info, localeConfig, dict, cardLabels) {
   if (!info) return dict?.expiresLabel || '';
   if (info.isExpired) {
-    return localeConfig?.lang === 'es' ? 'Expirado' : 'Expired';
+    return cardLabels.expired;
   }
   if (!isFinite(info.timeRemainingMs)) {
-    return localeConfig?.lang === 'es' ? 'Cupón Permanente' : 'Evergreen Voucher';
+    return cardLabels.evergreen;
   }
 
   const days = Math.floor(info.timeRemainingMs / (1000 * 60 * 60 * 24));
@@ -57,21 +58,21 @@ function formatExpirationLabel(info, localeConfig, dict) {
     try {
       const expDate = new Date(info.expiresAt);
       const formatted = expDate.toLocaleDateString(localeConfig?.code || 'en-US', { month: 'short', day: 'numeric' });
-      return localeConfig?.lang === 'es' ? `Hasta ${formatted}` : `Thru ${formatted}`;
+      return cardLabels.thruDate(formatted);
     } catch {
       return dict?.expiresLabel || '';
     }
   }
   if (days > 1) {
-    return localeConfig?.lang === 'es' ? `Expira en ${days} días` : `Expires in ${days} days`;
+    return cardLabels.expiresInDays(days);
   }
   if (days === 1) {
-    return localeConfig?.lang === 'es' ? 'Expira mañana' : 'Expires tomorrow';
+    return cardLabels.expiresTomorrow;
   }
   if (hours > 0) {
-    return localeConfig?.lang === 'es' ? `Expira hoy (${hours}h)` : `Expires today (${hours}h)`;
+    return cardLabels.expiresTodayHours(hours);
   }
-  return localeConfig?.lang === 'es' ? 'Expira hoy' : 'Expires today';
+  return cardLabels.expiresToday;
 }
 
 export default function CouponCard({ coupon, localeConfig }) {
@@ -81,8 +82,9 @@ export default function CouponCard({ coupon, localeConfig }) {
   const [modalOpen, setModalOpen] = useState(false);
   const { dict } = localeConfig;
   const ui = getSectionText(localeConfig.lang);
+  const { req: reqLabels, card: cardLabels } = getCouponLabels(localeConfig.lang);
   const expirationInfo = resolveCouponExpiration(coupon);
-  const expirationBadge = formatExpirationLabel(expirationInfo, localeConfig, dict);
+  const expirationBadge = formatExpirationLabel(expirationInfo, localeConfig, dict, cardLabels);
 
   // Step 1: Copiar código al portapapeles, revelar en tarjeta, abrir tienda oficial en nueva pestaña (inyección de cookie) y mostrar modal explicativo
   const handleRevealAndCopy = async () => {
@@ -135,7 +137,6 @@ export default function CouponCard({ coupon, localeConfig }) {
   };
 
   const isTemu = coupon.store === 'temu';
-  const isEs = localeConfig.lang === 'es';
   const isNewUser = isNewUserCoupon(coupon);
   const CategoryIcon = CATEGORY_ICONS[coupon.category] || Tag;
   const shortCatLabel = ui.catShort?.[coupon.category] || coupon.categoryLabel;
@@ -158,11 +159,11 @@ export default function CouponCard({ coupon, localeConfig }) {
               <div className="flex items-center gap-1 min-w-0">
                 <Sparkles className="h-3 w-3 text-[#D97706] shrink-0" />
                 <span className="uppercase tracking-wider truncate">
-                  {isEs ? '🌟 Solo Nuevos Usuarios (1ª Compra)' : '🌟 New Accounts Only (First Order)'}
+                  {cardLabels.newAccountsBanner}
                 </span>
               </div>
               <span className="text-[9px] font-extrabold uppercase rounded bg-[#F59E0B]/25 text-[#78350F] px-1.5 py-0.5 shrink-0 border border-[#F59E0B]/30">
-                {isEs ? 'Cuenta Nueva' : 'New User'}
+                {cardLabels.newUserTag}
               </span>
             </div>
           ) : (
@@ -170,11 +171,11 @@ export default function CouponCard({ coupon, localeConfig }) {
               <div className="flex items-center gap-1 min-w-0">
                 <Users className="h-3 w-3 text-[#2A573F] shrink-0" />
                 <span className="uppercase tracking-wider truncate">
-                  {isEs ? '👥 Válido para Todos los Usuarios' : '👥 Valid for All Shoppers'}
+                  {cardLabels.allShoppersBanner}
                 </span>
               </div>
               <span className="text-[9px] font-bold rounded bg-[#3D6352]/15 text-[#1F4431] px-1.5 py-0.5 shrink-0 border border-[#3D6352]/20">
-                {isEs ? 'Sin Restricción' : 'All Accounts'}
+                {cardLabels.allAccountsTag}
               </span>
             </div>
           )}
@@ -221,8 +222,8 @@ export default function CouponCard({ coupon, localeConfig }) {
           {coupon.requirements?.length > 0 && (
             <ul className="mb-2.5 space-y-0.5 rounded-lg bg-[#F3ECE2] px-2.5 py-1.5 border border-[#E5DAC9]">
               {coupon.requirements.map((r) => {
-                const isReqNewUser = /new accounts?|solo cuentas nuevas|primera compra|first order/i.test(r);
-                const isReqAllUsers = /todos los usuarios|all users|valid for all/i.test(r);
+                const isReqNewUser = r === reqLabels.userType.new || /new accounts?|solo cuentas nuevas|primera compra|first order/i.test(r);
+                const isReqAllUsers = r === reqLabels.userType.all || /todos los usuarios|all users|valid for all/i.test(r);
                 return (
                   <li
                     key={r}
@@ -265,12 +266,12 @@ export default function CouponCard({ coupon, localeConfig }) {
                   {isNewUser ? (
                     <span className="inline-flex items-center gap-1 rounded bg-[#FEF3C7] border border-[#F59E0B]/40 px-1.5 py-0.5 text-[9px] font-black text-[#92400E]">
                       <Sparkles className="h-2.5 w-2.5 text-[#D97706]" />
-                      {isEs ? 'Bienvenida' : 'Welcome'}
+                      {cardLabels.welcomeTag}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded bg-[#3D6352]/12 border border-[#3D6352]/25 px-1.5 py-0.5 text-[9px] font-bold text-[#2A573F]">
                       <Users className="h-2.5 w-2.5 text-[#2A573F]" />
-                      {isEs ? 'Universal' : 'Universal'}
+                      {cardLabels.universalTag}
                     </span>
                   )}
                 </div>
@@ -405,24 +406,20 @@ export default function CouponCard({ coupon, localeConfig }) {
               <div className="mb-3.5 rounded-xl border border-[#F59E0B]/50 bg-[#FEF3C7] p-3 text-xs text-[#92400E]">
                 <div className="flex items-center gap-1.5 font-black text-[#92400E] mb-1">
                   <Sparkles className="h-4 w-4 text-[#D97706] shrink-0" />
-                  <span>{isEs ? '⚠️ ATENCIÓN: Cupón Exclusivo para Cuentas Nuevas' : '⚠️ NOTICE: Exclusive for New Accounts'}</span>
+                  <span>{cardLabels.modalNewTitle}</span>
                 </div>
                 <p className="text-[11px] leading-relaxed text-[#78350F]">
-                  {isEs
-                    ? 'Este código solo se aplica si es tu primera compra con la cuenta. Si ya has comprado antes, el sistema de la tienda lo rechazará como no elegible.'
-                    : 'This coupon is strictly restricted to your first order. If you previously made a purchase on this account, the store checkout will reject it.'}
+                  {cardLabels.modalNewBody}
                 </p>
               </div>
             ) : (
               <div className="mb-3.5 rounded-xl border border-[#3D6352]/30 bg-[#F0F6F2] p-3 text-xs text-[#2A573F]">
                 <div className="flex items-center gap-1.5 font-bold text-[#2A573F] mb-1">
                   <Users className="h-4 w-4 text-[#2A573F] shrink-0" />
-                  <span>{isEs ? '✓ Cupón Universal (Cuentas Nuevas y Existentes)' : '✓ Universal Coupon (New & Existing Accounts)'}</span>
+                  <span>{cardLabels.modalAllTitle}</span>
                 </div>
                 <p className="text-[11px] leading-relaxed text-[#1F4431]">
-                  {isEs
-                    ? 'Puedes aplicar este cupón directamente en el carrito sin restricción de ser nuevo usuario.'
-                    : 'You can apply this coupon at checkout whether you are a new or returning customer.'}
+                  {cardLabels.modalAllBody}
                 </p>
               </div>
             )}

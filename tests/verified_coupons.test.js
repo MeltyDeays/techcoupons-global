@@ -1,8 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCoupon, VERIFIED_COUPONS } from '../src/data/verifiedCoupons.js';
+import { LOCALES, getLocaleConfig } from '../src/config/locales.js';
+import { validateCoupon, VERIFIED_COUPONS, getVerifiedCouponsForLocale } from '../src/data/verifiedCoupons.js';
+import { getCouponLabels } from '../src/data/couponLabelsI18n.js';
 import { getCouponsForLocale } from '../src/data/couponsGenerator.js';
-import { parseAndValidateFeed } from '../scripts/ingest-coupons.js';
+import {
+  parseAndValidateFeed,
+  resolveCleanAliExpressLandingUrl,
+  enrichCampaignsWithPortalsLinks
+} from '../scripts/ingest-coupons.js';
 import { isNewUserCoupon } from '../src/data/couponLifecycle.js';
 
 const NOW = new Date('2026-11-12T12:00:00Z');
@@ -27,8 +33,8 @@ const base = {
 const list = (over = {}) => ({ coupons: [{ ...base, ...over }], now: NOW });
 
 describe('Cupones verificados', () => {
-  it('V1: catálogo real arranca sin códigos inventados', () => {
-    for (const c of VERIFIED_COUPONS) assert.deepEqual(validateCoupon(c, NOW).filter((e) => e !== 'expired'), []);
+  it('V1: catálogo real arranca sin cupones hardcodeados en código', () => {
+    assert.equal(VERIFIED_COUPONS.length, 0, 'No debe haber cupones hardcodeados en código; todos viven en BD');
   });
 
   it('V2: cupón completo y vigente es publicable', () => {
@@ -163,7 +169,10 @@ describe('Cupones verificados', () => {
     ];
 
     const { valid } = parseAndValidateFeed(admitadFeed, 'admitad', { allowUpcoming: true });
-    assert.equal(valid.length, 5);
+    assert.equal(valid.length, 6);
+    assert.equal(valid.filter((c) => c.couponScope === 'cart').length, 5);
+    assert.equal(valid[5].id, 'ali-campaign-861990');
+    assert.equal(valid[5].couponScope, 'campaign');
     assert.deepEqual(valid[0].countries, ['global']);
     assert.deepEqual(valid[1].countries, ['es']);
     assert.equal(valid[2].currency, 'GBP');
@@ -180,6 +189,10 @@ describe('Cupones verificados', () => {
 
     // Por defecto sin allowUpcoming, el cupón futuro (AEUKDEC31) se oculta en validación pública
     assert.ok(validateCoupon(valid[3], new Date(nowMs)).includes('not started'));
+    for (const cartItem of valid.filter((c) => c.couponScope === 'cart')) {
+      assert.equal(cartItem.title.es.toUpperCase().includes(cartItem.code.toUpperCase()), false, `title.es expone código ${cartItem.code}`);
+      assert.equal(cartItem.title.en.toUpperCase().includes(cartItem.code.toUpperCase()), false, `title.en expone código ${cartItem.code}`);
+    }
   });
 
   it('V11: isNewUserCoupon detecta correctamente cupones para cuentas nuevas vs universales', () => {
@@ -190,5 +203,186 @@ describe('Cupones verificados', () => {
     assert.equal(isNewUserCoupon({ userType: 'all', code: 'SAVE10', title: 'Descuento general' }), false);
     assert.equal(isNewUserCoupon({ userType: 'existing', code: 'VIPBACK' }), false);
     assert.equal(isNewUserCoupon(null), false);
+  });
+
+  it('V12: traduce títulos, requisitos, tarjetas y filtros de cupones en los 27 idiomas sin fuga de inglés', () => {
+    const langs = [...new Set(LOCALES.map((l) => l.lang))];
+    assert.equal(langs.length, 27);
+
+    const enLoc = getLocaleConfig('en-us');
+    const enLabels = getCouponLabels('en');
+    const xmasNow = new Date('2026-12-10T21:18:00Z');
+    const globalSample = [{
+      ...base,
+      id: 'ali-global-sample',
+      code: '12NEWUSOFF',
+      countries: ['global'],
+      validFrom: '2026-12-08T00:00:00Z',
+      validUntil: '2026-12-14T04:59:59Z',
+      lastVerifiedAt: '2026-12-10T21:18:00Z',
+      title: {
+        es: 'Descuento de $12 en compras desde $80 — Código 12NEWUSOFF',
+        en: '$12 off orders over $80 — Code 12NEWUSOFF'
+      },
+      notes: {
+        es: 'Aplica en pedidos elegibles — Código 12NEWUSOFF',
+        en: 'Valid on eligible orders — Code 12NEWUSOFF'
+      }
+    }];
+    const [enCoupon] = getVerifiedCouponsForLocale(enLoc, globalSample, xmasNow);
+    assert.equal(enCoupon.title.includes('12NEWUSOFF'), false, 'en title no debe exponer el código');
+    assert.equal(String(enCoupon.appliesToText || '').includes('12NEWUSOFF'), false, 'en note no debe exponer el código');
+
+    for (const lang of langs) {
+      const loc = LOCALES.find((l) => l.lang === lang);
+      const labels = getCouponLabels(lang);
+      const [localizedCoupon] = getVerifiedCouponsForLocale(loc, globalSample, xmasNow);
+
+      assert.ok(localizedCoupon, `Falta cupón localizado para ${lang}`);
+      assert.equal(localizedCoupon.title.includes('12NEWUSOFF'), false, `${lang} coupon title expuso el código`);
+      assert.equal(String(localizedCoupon.appliesToText || '').includes('12NEWUSOFF'), false, `${lang} note expuso el código`);
+      if (lang !== 'en') {
+        assert.notEqual(localizedCoupon.title, enCoupon.title, `${lang} coupon title cayó en inglés`);
+        assert.notEqual(localizedCoupon.verifiedLabel, enCoupon.verifiedLabel, `${lang} verifiedLabel cayó en inglés`);
+        assert.notEqual(localizedCoupon.requirements[0], enCoupon.requirements[0], `${lang} req country cayó en inglés`);
+        assert.notEqual(localizedCoupon.requirements[1], enCoupon.requirements[1], `${lang} req userType cayó en inglés`);
+        assert.notEqual(localizedCoupon.requirements[2], enCoupon.requirements[2], `${lang} req minSpend cayó en inglés`);
+        assert.notEqual(labels.card.newAccountsBanner, enLabels.card.newAccountsBanner, `${lang} card.newAccountsBanner cayó en inglés`);
+        assert.notEqual(labels.card.allShoppersBanner, enLabels.card.allShoppersBanner, `${lang} card.allShoppersBanner cayó en inglés`);
+        assert.notEqual(labels.card.modalNewTitle, enLabels.card.modalNewTitle, `${lang} card.modalNewTitle cayó en inglés`);
+        assert.notEqual(labels.section.sectionHeading, enLabels.section.sectionHeading, `${lang} section.sectionHeading cayó en inglés`);
+        assert.notEqual(labels.section.filterAccountLabel, enLabels.section.filterAccountLabel, `${lang} section.filterAccountLabel cayó en inglés`);
+        assert.notEqual(labels.section.filterNew, enLabels.section.filterNew, `${lang} section.filterNew cayó en inglés`);
+        assert.notEqual(labels.campaigns.heading, enLabels.campaigns.heading, `${lang} campaigns.heading cayó en inglés`);
+        assert.notEqual(labels.campaigns.subtitle, enLabels.campaigns.subtitle, `${lang} campaigns.subtitle cayó en inglés`);
+        assert.notEqual(labels.campaigns.noCodeBadge, enLabels.campaigns.noCodeBadge, `${lang} campaigns.noCodeBadge cayó en inglés`);
+        assert.notEqual(labels.campaigns.ctaLabel, enLabels.campaigns.ctaLabel, `${lang} campaigns.ctaLabel cayó en inglés`);
+        assert.notEqual(labels.campaigns.autoDiscountNote, enLabels.campaigns.autoDiscountNote, `${lang} campaigns.autoDiscountNote cayó en inglés`);
+        assert.notEqual(labels.campaigns.upToOff(60), enLabels.campaigns.upToOff(60), `${lang} campaigns.upToOff cayó en inglés`);
+      }
+    }
+  });
+
+  it('V13: normaliza campañas sin código con TTL y firma URLs limpias con AliExpress Portals', async () => {
+    const rawItems = [
+      {
+        id: 972471,
+        name: 'WW Christmas Sale 07-12-2026 - 13-12-2026',
+        species: 'action',
+        promocode: 'NOT REQUIRED',
+        discount: '60%',
+        date_start: '2026-12-07T00:00:00',
+        date_end: '2026-12-13T23:59:00',
+        regions: ['US', 'ES'],
+        goto_link: 'https://rzekl.com/g/camp1'
+      },
+      {
+        id: 627266,
+        name: 'Super Ofertas - Hasta 90% de descuento',
+        species: 'action',
+        promocode: 'NOT REQUIRED',
+        discount: '90%',
+        date_start: '2026-01-01T00:00:00',
+        date_end: null,
+        regions: ['ES', 'US'],
+        goto_link: 'https://rzekl.com/g/camp2'
+      },
+      {
+        id: 342434,
+        name: 'DO BRASIL | VENDEDORES LOCAIS E ENTREGA EXPRESSA',
+        species: 'action',
+        promocode: 'NOT REQUIRED',
+        discount: '81%',
+        date_start: '2026-01-01T00:00:00',
+        date_end: null,
+        regions: [],
+        goto_link: 'https://rzekl.com/g/campbr'
+      },
+      {
+        id: 451320,
+        name: 'Home page (Smart links)',
+        species: 'action',
+        promocode: 'NOT REQUIRED',
+        discount: '55%',
+        date_start: '2026-01-01T00:00:00',
+        date_end: null,
+        regions: ['US'],
+        goto_link: 'https://rzekl.com/g/home'
+      },
+      {
+        id: 861990,
+        name: 'Broken 404 Campaign',
+        species: 'action',
+        promocode: 'NOT REQUIRED',
+        discount: '30%',
+        date_start: '2026-12-01T00:00:00',
+        date_end: null,
+        regions: ['PL'],
+        goto_link: 'https://rzekl.com/g/broken404'
+      }
+    ];
+
+    const now = new Date('2026-12-10T12:00:00Z');
+    const { valid, invalid } = parseAndValidateFeed(rawItems, 'admitad', { now });
+    assert.equal(invalid.length, 1);
+    assert.equal(invalid[0].coupon.id, 'ali-campaign-451320');
+    assert.equal(valid.length, 4);
+
+    const brCamp = valid.find((c) => c.id === 'ali-campaign-342434');
+    assert.deepEqual(brCamp.countries, ['br']);
+    assert.equal(brCamp.code, 'NO-CODE');
+
+    const superCamp = valid.find((c) => c.id === 'ali-campaign-627266');
+    const ttlDays = (new Date(superCamp.validUntil).getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+    assert.ok(ttlDays > 13.5 && ttlDays <= 14.1, `TTL inesperado: ${ttlDays}`);
+
+    const mockFetch = async (url) => {
+      if (url.endsWith('camp1')) {
+        return {
+          ok: true,
+          status: 200,
+          url: 'https://best.aliexpress.com/?aff_fcid=123&dp=abc&cv=999&aff_fsk=xyz&spm=1.2'
+        };
+      }
+      if (url.endsWith('camp2')) {
+        return {
+          ok: true,
+          status: 200,
+          url: 'https://www.aliexpress.com/gcp/300000511/TxdMXJMWfr?wh_weex=true&af=2607077&dp=zzz'
+        };
+      }
+      if (url.endsWith('campbr')) {
+        return {
+          ok: true,
+          status: 200,
+          url: 'https://es.aliexpress.com/?gatewayAdapt=glo2esp'
+        };
+      }
+      if (url.endsWith('broken404')) {
+        return { ok: true, status: 200, url: 'https://www.aliexpress.com/s/error/404' };
+      }
+      return { ok: false, status: 404, url };
+    };
+
+    const clean1 = await resolveCleanAliExpressLandingUrl('https://rzekl.com/g/camp2', mockFetch);
+    assert.equal(clean1, 'https://www.aliexpress.com/gcp/300000511/TxdMXJMWfr?wh_weex=true');
+    const cleanBr = await resolveCleanAliExpressLandingUrl('https://rzekl.com/g/campbr', mockFetch);
+    assert.equal(cleanBr, 'https://www.aliexpress.com/');
+    const clean404 = await resolveCleanAliExpressLandingUrl('https://rzekl.com/g/broken404', mockFetch);
+    assert.equal(clean404, null);
+
+    const enriched = await enrichCampaignsWithPortalsLinks(valid, {
+      appKey: 'k',
+      appSecret: 's',
+      trackingId: 'default',
+      fetchImpl: mockFetch,
+      generateLinkImpl: async ({ targetUrl }) =>
+        `https://s.click.aliexpress.com/e/_mock?to=${encodeURIComponent(targetUrl)}`
+    });
+
+    assert.equal(enriched.length, 3);
+    assert.ok(enriched.every((c) => c.sourceOrigin === 'aliexpress_portal'));
+    assert.ok(enriched.every((c) => c.affiliateUrl.startsWith('https://s.click.aliexpress.com/')));
+    assert.equal(enriched.find((c) => c.id === 'ali-campaign-972471').sourceUrl, 'https://best.aliexpress.com/');
   });
 });

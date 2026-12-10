@@ -4,7 +4,7 @@
  * Provee cupones reales y vigentes con caché de borde (CDN)
  * para alimentar la plataforma en tiempo real.
  */
-import { getCouponsForLocale } from '../src/data/couponsGenerator.js';
+import { getCouponsForLocale, getCampaignsForLocale } from '../src/data/couponsGenerator.js';
 import { getLocaleConfig, DEFAULT_LOCALE } from '../src/config/locales.js';
 import { getActiveCouponsFromDB } from '../src/data/dbClient.js';
 
@@ -26,29 +26,31 @@ export default async function handler(req, res) {
     const rawCoupons = await getActiveCouponsFromDB({
       store: store || null,
       country: localeConfig.iso || 'global',
-      category: category || null
+      category: category || null,
+      scope: 'all',
+      limit: 80
     });
 
-    let coupons = [];
-    if (rawCoupons && rawCoupons.length > 0) {
-      coupons = getCouponsForLocale(
-        localeConfig.code,
-        { storeFilter: store || null, categoryFilter: category || null },
-        { coupons: rawCoupons }
-      );
-    } else {
-      coupons = getCouponsForLocale(localeConfig.code, {
-        storeFilter: store || null,
-        categoryFilter: category || null
-      });
-    }
+    const coupons = getCouponsForLocale(
+      localeConfig.code,
+      { storeFilter: store || null, categoryFilter: category || null },
+      { coupons: rawCoupons || [] }
+    );
+
+    const campaigns = getCampaignsForLocale(
+      localeConfig.code,
+      { storeFilter: store || null },
+      { coupons: rawCoupons || [] }
+    );
 
     return res.status(200).json({
       ok: true,
       locale: localeConfig.code,
       country: localeConfig.countryName,
       total: coupons.length,
-      coupons
+      coupons,
+      campaignsTotal: campaigns.length,
+      campaigns
     });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });

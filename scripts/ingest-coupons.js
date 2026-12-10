@@ -15,7 +15,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { validateCoupon } from '../src/data/verifiedCoupons.js';
-import { parseAliExpressPromoCodeInfo } from '../src/data/affiliateClients.js';
+import { stripPromoCodeFromText } from '../src/data/couponLabelsI18n.js';
+import { parseAliExpressPromoCodeInfo, generateAliExpressTrackingLink } from '../src/data/affiliateClients.js';
 import { AFFILIATE_CONFIG } from '../src/config/affiliateConfig.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -151,29 +152,195 @@ function resolveAdmitadCountries(item) {
   return normalized;
 }
 
+const CAMPAIGN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const ADMITAD_TRACKING_PARAMS = [
+  'aff_fcid', 'aff_fsk', 'aff_platform', 'aff_trace_key', 'sk', 'dp', 'af',
+  'afref', 'cv', 'spm', 'terminal_id', 'gatewayAdapt', 'commercial_type',
+  'hc_1214_tag', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'
+];
+const REGIONAL_ALI_ROOT_HOSTS = new Set([
+  'es.aliexpress.com', 'fr.aliexpress.com', 'pt.aliexpress.com', 'de.aliexpress.com',
+  'it.aliexpress.com', 'nl.aliexpress.com', 'pl.aliexpress.com', 'ja.aliexpress.com',
+  'ko.aliexpress.com', 'tr.aliexpress.com', 'ar.aliexpress.com', 'he.aliexpress.com'
+]);
+
+/**
+ * Sigue redirecciones de Admitad/afiliado hasta la landing real de AliExpress y limpia params ajenos.
+ */
+export async function resolveCleanAliExpressLandingUrl(rawUrl, fetchImpl = fetch) {
+  const input = String(rawUrl || '').trim();
+  if (!/^https?:\/\//i.test(input)) return null;
+  try {
+    const res = await fetchImpl(input, {
+      redirect: 'follow',
+      headers: { 'user-agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res?.ok || res.status >= 400 || !res.url) return null;
+    const u = new URL(res.url);
+    if (!/(\.|^)aliexpress\.(com|us|ru)$/i.test(u.hostname)) return null;
+    if (u.pathname.includes('/error/404') || u.pathname.includes('/s/error/')) return null;
+
+    for (const param of ADMITAD_TRACKING_PARAMS) {
+      u.searchParams.delete(param);
+    }
+    if (u.pathname === '/' && u.search === '' && REGIONAL_ALI_ROOT_HOSTS.has(u.hostname.toLowerCase())) {
+      return 'https://www.aliexpress.com/';
+    }
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resuelve destinos reales y firma enlaces directos de AliExpress Portals para campañas sin código.
+ */
+export async function enrichCampaignsWithPortalsLinks(
+  campaigns,
+  {
+    appKey,
+    appSecret,
+    trackingId = 'default',
+    fetchImpl = fetch,
+    generateLinkImpl = generateAliExpressTrackingLink,
+    concurrency = 4
+  } = {}
+) {
+  const list = Array.isArray(campaigns) ? campaigns.filter((c) => c?.couponScope === 'campaign') : [];
+  if (list.length === 0) return [];
+
+  const nonAli = [];
+  const aliCandidates = [];
+  for (const c of list) {
+    if (c.store === 'aliexpress') {
+      aliCandidates.push(c);
+    } else if (c.sourceUrl) {
+      nonAli.push(c);
+    }
+  }
+
+  const resolvedAli = new Array(aliCandidates.length);
+  let cursor = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, aliCandidates.length || 1));
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < aliCandidates.length) {
+        const idx = cursor++;
+        const c = aliCandidates[idx];
+        const cleanUrl = await resolveCleanAliExpressLandingUrl(c.sourceUrl, fetchImpl);
+        if (!cleanUrl) {
+          resolvedAli[idx] = null;
+          continue;
+        }
+        resolvedAli[idx] = { coupon: c, cleanUrl };
+      }
+    })
+  );
+
+  const deduped = [];
+  const seenKeys = new Set();
+  for (const item of resolvedAli) {
+    if (!item) continue;
+    const { coupon, cleanUrl } = item;
+    const countriesKey = [...(coupon.countries || ['global'])].sort().join(',');
+    const key = `${coupon.store}:${cleanUrl}:${countriesKey}:${coupon.channel || 'both'}`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    deduped.push({ coupon, cleanUrl });
+  }
+
+  const enrichedAli = [];
+  for (const { coupon, cleanUrl } of deduped) {
+    let portalsLink = '';
+    if (appKey && appSecret) {
+      try {
+        portalsLink = await generateLinkImpl({ targetUrl: cleanUrl, appKey, appSecret, trackingId });
+      } catch {
+        portalsLink = '';
+      }
+    }
+    const hasValidPortalsLink = typeof portalsLink === 'string' && /^https:\/\//i.test(portalsLink);
+    const affiliateUrl = hasValidPortalsLink
+      ? portalsLink
+      : (AFFILIATE_CONFIG.aliexpressBaseTrackingUrl || cleanUrl);
+    const sourceOrigin = typeof portalsLink === 'string' && portalsLink.includes('s.click.aliexpress.com')
+      ? 'aliexpress_portal'
+      : 'admitad';
+
+    enrichedAli.push({
+      ...coupon,
+      sourceUrl: cleanUrl,
+      affiliateUrl,
+      sourceOrigin
+    });
+  }
+
+  return [...enrichedAli, ...nonAli];
+}
+
 export function normalizeAdmitad(item) {
   // Mapeo estándar de objeto cupón devuelto por API /coupons/ de Admitad
-  const validUntil = safeIsoDate(item.date_end, '');
   const validFrom = safeIsoDate(item.date_start, new Date().toISOString());
 
   const campaignName = String(item.campaign?.name || item.advcampaign_name || '');
   const store = campaignName.toLowerCase().includes('temu') ? 'temu' : 'aliexpress';
 
-  const code = String(item.promocode || '').trim();
-  const isNoCodePlaceholder = /^(not[\s_]?required|не\s*нужен)$/i.test(code);
-  const isCartCode = item.species !== 'action' && !isNoCodePlaceholder && /^[A-Za-z0-9_-]{4,20}$/.test(code);
+  const rawCode = String(item.promocode || '').trim();
+  const isNoCodePlaceholder = /^(not[\s_]?required|не\s*нужен)$/i.test(rawCode);
+  const isCartCode = item.species !== 'action' && !isNoCodePlaceholder && /^[A-Za-z0-9_-]{4,20}$/.test(rawCode);
   const couponScope = isCartCode ? 'cart' : 'campaign';
 
-  const countries = resolveAdmitadCountries(item);
-  const { currency, discountType, discountValue, minSpend } = parseAdmitadOfferTerms(item.name || item.title, item);
+  let countries = resolveAdmitadCountries(item);
+  let { currency, discountType, discountValue, minSpend } = parseAdmitadOfferTerms(item.name || item.title, item);
 
   const cleanName = String(item.name || item.title || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
   const desc = String(item.description || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const haystack = `${cleanName} ${desc} ${code}`.toLowerCase();
+  const haystack = `${cleanName} ${desc} ${rawCode}`.toLowerCase();
+
+  let validUntil = safeIsoDate(item.date_end, '');
+  let code = rawCode;
+
+  if (couponScope === 'campaign') {
+    if (/^home\s*page\s*\(smart\s*links\)$/i.test(cleanName)) {
+      validUntil = '';
+    } else if (!validUntil) {
+      validUntil = new Date(Date.now() + CAMPAIGN_TTL_MS).toISOString();
+    }
+    code = 'NO-CODE';
+
+    if (countries.length === 1 && countries[0] === 'global') {
+      if (/do brasil|vendedores locais/i.test(cleanName)) {
+        countries = ['br'];
+      } else if (/indirimler|süper indirim/i.test(cleanName)) {
+        countries = ['tr'];
+      } else if (/artículos por|sólo disponible en la app|solo disponible en la app/i.test(cleanName)) {
+        countries = ['es'];
+      } else if (/[а-яё]{4,}/i.test(cleanName)) {
+        countries = ['ru', 'kz', 'by'];
+      }
+    }
+
+    if (!(discountValue > 0)) {
+      discountType = 'percent';
+      discountValue = 1;
+    }
+  }
 
   const isNew = item.customer_type === 'new' ||
     /\b(new user|nuevo usuario|nuevos usuarios|primera compra|first order|newus|hukd)\b/.test(haystack);
-  const isAppOnly = /\b(app only|solo app|en la aplicación|sólo disponible en la app)\b/.test(haystack);
+
+  let channel = 'both';
+  if (couponScope === 'campaign') {
+    if (/\b(app only|solo app|sólo disponible en la app|en la app|app landing|\bapp\b)\b/i.test(haystack)) {
+      channel = 'app';
+    } else if (/\b(pc landing|\bpc\b)\b/i.test(haystack)) {
+      channel = 'web';
+    }
+  } else if (/\b(app only|solo app|en la aplicación|sólo disponible en la app)\b/.test(haystack)) {
+    channel = 'app';
+  }
 
   const rawAdmitadLink = item.goto_link || item.gotolink || item.promolink || '';
   const sourceUrl = /^https?:\/\//i.test(rawAdmitadLink) ? rawAdmitadLink : 'https://www.admitad.com';
@@ -182,16 +349,20 @@ export function normalizeAdmitad(item) {
     : (AFFILIATE_CONFIG.temuBaseTrackingUrl || rawAdmitadLink);
 
   const prefix = store === 'temu' ? 'temu' : 'ali';
-  const id = `${prefix}-${(code || 'campaign').toLowerCase()}-${item.id || code || 'item'}`;
+  const id = `${prefix}-${(isCartCode ? rawCode : 'campaign').toLowerCase()}-${item.id || rawCode || 'item'}`;
 
   const symbol = currency === 'USD' ? '$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : `${currency} `;
   const titleDiscount = discountType === 'percent' ? `${discountValue}%` : `${symbol}${discountValue}`;
-  const defaultTitleEs = minSpend > 0
-    ? `Descuento de ${titleDiscount} en compras desde ${symbol}${minSpend}${code && isCartCode ? ` — Código ${code}` : ''}`
-    : (cleanName || 'Cupón Oficial Verificado');
-  const defaultTitleEn = minSpend > 0
-    ? `${titleDiscount} off orders over ${symbol}${minSpend}${code && isCartCode ? ` — Code ${code}` : ''}`
-    : (item.name_en || cleanName || 'Verified Official Coupon');
+  const defaultTitleEs = couponScope === 'campaign'
+    ? (cleanName || 'Campaña Oficial AliExpress')
+    : minSpend > 0
+      ? `Descuento de ${titleDiscount} en compras desde ${symbol}${minSpend}`
+      : (stripPromoCodeFromText(cleanName, rawCode) || 'Cupón Oficial Verificado');
+  const defaultTitleEn = couponScope === 'campaign'
+    ? (item.name_en || cleanName || 'Official AliExpress Campaign')
+    : minSpend > 0
+      ? `${titleDiscount} off orders over ${symbol}${minSpend}`
+      : (stripPromoCodeFromText(item.name_en || cleanName, rawCode) || 'Verified Official Coupon');
 
   return {
     id,
@@ -208,7 +379,7 @@ export function normalizeAdmitad(item) {
     minSpend,
     validFrom,
     validUntil,
-    channel: isAppOnly ? 'app' : 'both',
+    channel,
     sourceUrl,
     lastVerifiedAt: new Date().toISOString(),
     affiliateUrl,

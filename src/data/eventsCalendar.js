@@ -40,10 +40,10 @@ export const ANNUAL_EVENTS_SCHEDULE = [
     },
     stores: ['aliexpress', 'temu'],
     hasVerifiedEventCodes: false,
-    // Dec 8 to Dec 15 every year
-    isActiveOnDate: (m, d) => m === 12 && d >= 8 && d <= 15,
-    getEndDate: (year) => new Date(year, 11, 15, 23, 59, 59),
-    getStartDate: (year) => new Date(year, 11, 8, 0, 0, 0)
+    // Dec 7 to Dec 13 22:59 GMT-6 (2026-12-14T04:59:59Z) every year
+    isActiveOnDate: (m, d) => m === 12 && d >= 7 && d <= 14,
+    getEndDate: (year) => new Date(Date.UTC(year, 11, 14, 4, 59, 59)),
+    getStartDate: (year) => new Date(Date.UTC(year, 11, 7, 0, 0, 0))
   },
   {
     id: 'anniversary-sale',

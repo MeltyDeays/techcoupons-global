@@ -5,7 +5,7 @@
  * Consulta las APIs oficiales de Admitad y AliExpress Portals, descarta
  * cupones vencidos y valida las condiciones de uso reales antes de publicarlos.
  */
-import { parseAndValidateFeed } from '../scripts/ingest-coupons.js';
+import { parseAndValidateFeed, enrichCampaignsWithPortalsLinks } from '../scripts/ingest-coupons.js';
 import {
   fetchAdmitadActiveCoupons,
   fetchAliExpressMultiCountryDeals,
@@ -42,7 +42,9 @@ export default async function handler(req, res) {
 
   const mode = String(req.query?.mode || 'all').toLowerCase();
   const isProductsOnly = mode === 'products';
-  const isCouponsOnly = mode === 'coupons';
+  const includeCart = mode === 'all' || mode === 'coupons';
+  const includeCampaigns = mode === 'all' || mode === 'campaigns';
+  const skipAliProducts = mode === 'coupons' || mode === 'campaigns';
 
   const results = {
     timestamp: new Date().toISOString(),
@@ -73,8 +75,16 @@ export default async function handler(req, res) {
       });
 
       const { valid, invalid } = parseAndValidateFeed(rawCoupons, 'admitad', { allowUpcoming: true });
-      const cartCoupons = valid.filter((c) => c.couponScope === 'cart');
-      const campaignsSkipped = valid.length - cartCoupons.length;
+      const cartCoupons = includeCart ? valid.filter((c) => c.couponScope === 'cart') : [];
+      const rawCampaigns = includeCampaigns ? valid.filter((c) => c.couponScope === 'campaign') : [];
+      const enrichedCampaigns = includeCampaigns
+        ? await enrichCampaignsWithPortalsLinks(rawCampaigns, {
+            appKey: process.env.ALI_APP_KEY,
+            appSecret: process.env.ALI_APP_SECRET,
+            trackingId: process.env.ALI_TRACKING_ID || 'default'
+          })
+        : [];
+      const campaignsSkipped = rawCampaigns.length - enrichedCampaigns.length;
 
       results.admitad = {
         status: 'CONNECTED',
@@ -82,10 +92,11 @@ export default async function handler(req, res) {
         fetched: rawCoupons.length,
         valid: cartCoupons.length,
         cartValid: cartCoupons.length,
+        campaignsValid: enrichedCampaigns.length,
         campaignsSkipped,
         rejected: invalid.length
       };
-      results.syncedCoupons.push(...cartCoupons);
+      results.syncedCoupons.push(...cartCoupons, ...enrichedCampaigns);
       admitadSynced = true;
     } catch (err) {
       results.admitad = { status: 'ERROR', source: 'OAUTH2_API', message: err.message };
@@ -99,8 +110,16 @@ export default async function handler(req, res) {
         const xmlText = await resp.text();
         const { parseAdmitadXml } = await import('../scripts/ingest-admitad-xml.js');
         const parsed = parseAdmitadXml(xmlText, { allowUpcoming: true });
-        const cartCoupons = parsed.valid.filter((c) => c.couponScope === 'cart');
-        const campaignsSkipped = parsed.valid.length - cartCoupons.length;
+        const cartCoupons = includeCart ? parsed.valid.filter((c) => c.couponScope === 'cart') : [];
+        const rawCampaigns = includeCampaigns ? parsed.valid.filter((c) => c.couponScope === 'campaign') : [];
+        const enrichedCampaigns = includeCampaigns
+          ? await enrichCampaignsWithPortalsLinks(rawCampaigns, {
+              appKey: process.env.ALI_APP_KEY,
+              appSecret: process.env.ALI_APP_SECRET,
+              trackingId: process.env.ALI_TRACKING_ID || 'default'
+            })
+          : [];
+        const campaignsSkipped = rawCampaigns.length - enrichedCampaigns.length;
 
         results.admitad = {
           status: 'CONNECTED',
@@ -108,10 +127,11 @@ export default async function handler(req, res) {
           fetched: parsed.total,
           valid: cartCoupons.length,
           cartValid: cartCoupons.length,
+          campaignsValid: enrichedCampaigns.length,
           campaignsSkipped,
           rejected: parsed.invalid.length
         };
-        results.syncedCoupons.push(...cartCoupons);
+        results.syncedCoupons.push(...cartCoupons, ...enrichedCampaigns);
       } else {
         results.admitad = { status: 'ERROR', source: 'LIVE_XML_FEED', message: `HTTP ${resp.status} al leer feed XML` };
       }
@@ -125,7 +145,7 @@ export default async function handler(req, res) {
   const aliAppSecret = process.env.ALI_APP_SECRET;
   const aliTrackingId = process.env.ALI_TRACKING_ID;
 
-  if (aliAppKey && aliAppSecret && !isCouponsOnly) {
+  if (aliAppKey && aliAppSecret && !skipAliProducts) {
     if (!isProductsOnly) {
       try {
         const { deals, rawCouponItems } = await fetchAliExpressMultiCountryDeals({
@@ -165,7 +185,7 @@ export default async function handler(req, res) {
         results.productsRefresh = { status: 'ERROR', message: err.message };
       }
     }
-  } else if (aliAppKey && !aliAppSecret && !isCouponsOnly) {
+  } else if (aliAppKey && !aliAppSecret && !skipAliProducts) {
     results.aliexpress = { status: 'MISSING_SECRET', message: 'Falta ALI_APP_SECRET para firmar requests con HMAC-SHA256' };
   }
 

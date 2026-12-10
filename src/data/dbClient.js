@@ -22,8 +22,13 @@ function getPool() {
   return pool;
 }
 
-export function buildActiveCouponsQuery({ store = null, country = 'global', category = null, limit = 50 } = {}) {
-  const conditions = ['valid_from <= NOW()', 'valid_until > NOW()', "coupon_scope = 'cart'"];
+export function buildActiveCouponsQuery({ store = null, country = 'global', category = null, scope = 'cart', limit = 50 } = {}) {
+  const scopeClause = scope === 'all'
+    ? "coupon_scope IN ('cart', 'campaign')"
+    : scope === 'campaign'
+      ? "coupon_scope = 'campaign'"
+      : "coupon_scope = 'cart'";
+  const conditions = ['valid_from <= NOW()', 'valid_until > NOW()', scopeClause];
   const values = [];
   let idx = 1;
 
@@ -55,11 +60,11 @@ export function buildActiveCouponsQuery({ store = null, country = 'global', cate
 /**
  * Consulta cupones activos (valid_until > NOW()) desde la base de datos
  */
-export async function getActiveCouponsFromDB({ store = null, country = 'global', category = null, limit = 50 } = {}) {
+export async function getActiveCouponsFromDB({ store = null, country = 'global', category = null, scope = 'cart', limit = 50 } = {}) {
   const p = getPool();
   if (!p) return [];
 
-  const { sql, values } = buildActiveCouponsQuery({ store, country, category, limit });
+  const { sql, values } = buildActiveCouponsQuery({ store, country, category, scope, limit });
 
   try {
     const res = await p.query(sql, values);
@@ -123,7 +128,7 @@ export async function upsertCouponToDB(c) {
   const values = [
     c.id,
     c.store,
-    c.code,
+    c.code || 'NO-CODE',
     c.backupCode || null,
     Array.isArray(c.countries) ? c.countries : ['global'],
     c.userType || 'all',
@@ -484,7 +489,19 @@ export async function pruneStaleAutoProductsInDB(
     [AUTO_PRODUCT_ORIGINS, maxPerCat]
   );
 
-  const prunedNoDiscount = 0;
+  const staleDays = Math.max(1, Number(staleDaysWithoutDiscount) || 14);
+  const staleRes = await p.query(
+    `UPDATE public.cuponestech_products
+     SET is_active = false, updated_at = NOW()
+     WHERE is_active = true
+       AND source_origin = ANY($1::text[])
+       AND updated_at < NOW() - make_interval(days => $2)
+       AND COALESCE(NULLIF(regexp_replace(COALESCE(discount, ''), '[^0-9]', '', 'g'), ''), '0')::int <= 0
+     RETURNING id`,
+    [AUTO_PRODUCT_ORIGINS, staleDays]
+  );
+
+  const prunedNoDiscount = staleRes.rowCount || 0;
   const prunedOverflow = overflowRes.rowCount || 0;
   return {
     prunedNoDiscount,
