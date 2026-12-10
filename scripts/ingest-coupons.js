@@ -78,6 +78,17 @@ function parseAdmitadOfferTerms(name, item) {
     };
   }
 
+  // 2b. Yen con sufijo (ej. "Get 560円 off orders over 4,800円")
+  const mYen = cleanedNoCommas.match(/(\d+(?:\.\d+)?)\s*円\s*off\s*(?:on\s*)?orders?\s*over\s*(\d+(?:\.\d+)?)\s*円/i);
+  if (mYen) {
+    return {
+      currency: 'JPY',
+      discountType: 'fixed',
+      discountValue: Number(mYen[1]),
+      minSpend: Number(mYen[2])
+    };
+  }
+
   // 3. Formato símbolo estándar (ej. "Get $51 off orders over $460", "Get $12 off on orders over $80")
   const mSym = cleanedNoCommas.match(/(?:get\s+)?(US|CA|AU|MX)?\s*([£$€])\s*(\d+(?:\.\d+)?)\s*(?:off|de descuento)?\s*(?:on\s*)?(?:orders?\s*over|en compras mínimas de|over)\s*(?:US|CA|AU|MX)?\s*[£$€]?\s*(\d+(?:\.\d+)?)/i);
   if (mSym) {
@@ -97,6 +108,17 @@ function parseAdmitadOfferTerms(name, item) {
       discountType: 'fixed',
       discountValue: Number(mEu[1]),
       minSpend: Number(mEu[2])
+    };
+  }
+
+  // 4b. Importe con símbolo sufijo en cualquier idioma (ej. "39€ Rabatt ab 345€", "55€ korting op bestellingen van meer dan 460€")
+  const mSuffix = cleanedNoCommas.match(/(\d+(?:\.\d+)?)\s*([€£$])[^\d€£$]{1,60}?(\d+(?:\.\d+)?)\s*[€£$]/);
+  if (mSuffix && Number(mSuffix[1]) < Number(mSuffix[3])) {
+    return {
+      currency: currencyFromSymbol(mSuffix[2]),
+      discountType: 'fixed',
+      discountValue: Number(mSuffix[1]),
+      minSpend: Number(mSuffix[3])
     };
   }
 
@@ -154,6 +176,7 @@ function resolveAdmitadCountries(item) {
 
 const CAMPAIGN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const ADMITAD_TRACKING_PARAMS = [
+  'tracelog', 'rowan_id1', 'rowan_msg_id', 'ck',
   'aff_fcid', 'aff_fsk', 'aff_platform', 'aff_trace_key', 'sk', 'dp', 'af',
   'afref', 'cv', 'spm', 'terminal_id', 'gatewayAdapt', 'commercial_type',
   'hc_1214_tag', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'
@@ -261,19 +284,15 @@ export async function enrichCampaignsWithPortalsLinks(
         portalsLink = '';
       }
     }
-    const hasValidPortalsLink = typeof portalsLink === 'string' && /^https:\/\//i.test(portalsLink);
-    const affiliateUrl = hasValidPortalsLink
-      ? portalsLink
-      : (AFFILIATE_CONFIG.aliexpressBaseTrackingUrl || cleanUrl);
-    const sourceOrigin = typeof portalsLink === 'string' && portalsLink.includes('s.click.aliexpress.com')
-      ? 'aliexpress_portal'
-      : 'admitad';
+    // Solo se publica con enlace firmado de Portals; generateAliExpressTrackingLink devuelve la URL original si falla.
+    const isSigned = typeof portalsLink === 'string' && /^https:\/\/s\.click\.aliexpress\.com\//i.test(portalsLink);
+    if (!isSigned) continue;
 
     enrichedAli.push({
       ...coupon,
       sourceUrl: cleanUrl,
-      affiliateUrl,
-      sourceOrigin
+      affiliateUrl: portalsLink,
+      sourceOrigin: 'aliexpress_portal'
     });
   }
 
@@ -351,7 +370,7 @@ export function normalizeAdmitad(item) {
   const prefix = store === 'temu' ? 'temu' : 'ali';
   const id = `${prefix}-${(isCartCode ? rawCode : 'campaign').toLowerCase()}-${item.id || rawCode || 'item'}`;
 
-  const symbol = currency === 'USD' ? '$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : `${currency} `;
+  const symbol = currency === 'USD' ? '$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : currency === 'JPY' ? '¥' : `${currency} `;
   const titleDiscount = discountType === 'percent' ? `${discountValue}%` : `${symbol}${discountValue}`;
   const defaultTitleEs = couponScope === 'campaign'
     ? (cleanName || 'Campaña Oficial AliExpress')

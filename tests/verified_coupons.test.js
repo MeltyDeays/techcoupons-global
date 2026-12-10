@@ -384,5 +384,43 @@ describe('Cupones verificados', () => {
     assert.ok(enriched.every((c) => c.sourceOrigin === 'aliexpress_portal'));
     assert.ok(enriched.every((c) => c.affiliateUrl.startsWith('https://s.click.aliexpress.com/')));
     assert.equal(enriched.find((c) => c.id === 'ali-campaign-972471').sourceUrl, 'https://best.aliexpress.com/');
+
+    // Si Portals no firma (devuelve la URL original), la campaña no se publica.
+    const unsigned = await enrichCampaignsWithPortalsLinks(valid.slice(0, 1), {
+      appKey: 'k',
+      appSecret: 's',
+      fetchImpl: mockFetch,
+      generateLinkImpl: async ({ targetUrl }) => targetUrl
+    });
+    assert.equal(unsigned.length, 0);
+  });
+
+  it('V14: parsea cupones JP con sufijo 円 como JPY fijo con compra mínima (no 11% sin mínimo)', () => {
+    const now = Date.now();
+    const { valid } = parseAndValidateFeed([{
+      id: 972835,
+      promocode: 'JPA03',
+      name: 'JP Christmas Sale Code Get 560円 off orders over 4,800円',
+      regions: ['JP'],
+      discount: '11%',
+      species: 'promocode',
+      date_start: new Date(now - 86400000).toISOString(),
+      date_end: new Date(now + 5 * 86400000).toISOString(),
+      goto_link: 'https://rzekl.com/g/jp1/'
+    }], 'admitad');
+    assert.equal(valid.length, 1);
+    assert.equal(valid[0].currency, 'JPY');
+    assert.equal(valid[0].discountType, 'fixed');
+    assert.equal(valid[0].discountValue, 560);
+    assert.equal(valid[0].minSpend, 4800);
+    assert.equal(valid[0].title.es.includes('JPA03'), false);
+
+    const eu = parseAndValidateFeed([
+      { id: 1, promocode: '12CSDE39', name: 'DE Christmas Sale Code 39€ Rabatt ab 345€', regions: ['DE'], discount: '11%', species: 'promocode', date_start: new Date(now - 86400000).toISOString(), date_end: new Date(now + 5 * 86400000).toISOString(), goto_link: 'https://rzekl.com/g/de1/' },
+      { id: 2, promocode: '12CSNL55', name: 'NL Christmas Sale Code 55€ korting op bestellingen van meer dan 460€', regions: ['NL'], discount: '11%', species: 'promocode', date_start: new Date(now - 86400000).toISOString(), date_end: new Date(now + 5 * 86400000).toISOString(), goto_link: 'https://rzekl.com/g/nl1/' }
+    ], 'admitad').valid;
+    assert.equal(eu.length, 2);
+    assert.deepEqual([eu[0].currency, eu[0].discountType, eu[0].discountValue, eu[0].minSpend], ['EUR', 'fixed', 39, 345]);
+    assert.deepEqual([eu[1].currency, eu[1].discountType, eu[1].discountValue, eu[1].minSpend], ['EUR', 'fixed', 55, 460]);
   });
 });
