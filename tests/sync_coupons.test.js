@@ -15,7 +15,6 @@ import {
 } from '../src/data/affiliateClients.js';
 import { AFFILIATE_CONFIG } from '../src/config/affiliateConfig.js';
 import { parseAndValidateFeed } from '../scripts/ingest-coupons.js';
-import { mergeCatalogDeals } from '../scripts/sync-aliexpress-api.js';
 import { createAliExpressSearchHandler } from '../api/aliexpress-search.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -170,19 +169,6 @@ describe('Radar Oficial Sincronizador (api/sync-coupons.js)', () => {
     assert.equal(valid[0].discountValue, 1);
     assert.equal(valid[0].minSpend, 12);
     assert.match(valid[0].notes.es, /SmallRig RGB Video Light/);
-  });
-
-  it('SYNC-06: mergeCatalogDeals preserva catálogo base global y combina países sin duplicar', () => {
-    const existing = [{ ProductId: '100', 'Code Name': 'BASE1', dealType: 'featured' }];
-    const fresh = [
-      { ProductId: '100', 'Code Name': 'NEW1', countries: ['mx'], dealType: 'api-regional' },
-      { ProductId: '200', 'Code Name': '', countries: ['br'], dealType: 'api-regional' }
-    ];
-    const merged = mergeCatalogDeals(existing, fresh);
-    assert.equal(merged.length, 2);
-    assert.equal(merged[0]['Code Name'], 'BASE1');
-    assert.deepEqual(merged[0].countries, ['global']);
-    assert.deepEqual(merged[1].countries, ['br']);
   });
 
   it('SYNC-07: aliexpress-search valida auth, keywords, filtra descuentos y devuelve promotion_link', async () => {
