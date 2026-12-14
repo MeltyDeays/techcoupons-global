@@ -10,7 +10,6 @@ import {
   slugifyCategory,
   normalizeManualProductPayload,
   mapDbProductToCatalogDeal,
-  mergeCatalogDeals,
   collectCatalogCategories
 } from '../src/utils/manualCatalog.js';
 import { CATEGORY_SLUGS } from '../src/data/i18nDictionaries.js';
@@ -432,14 +431,11 @@ describe('R3: Categorías, Catálogo, DB Client y API /api/products', () => {
     assert.equal(manualDeal['Image Url'], GAMESIR_IMAGE_EXPECTED);
     assert.equal(manualDeal.dealType, 'manual-sitestripe');
 
-    const merged = mergeCatalogDeals([manualDeal], [
-      { ProductId: '100500555666', 'Product Desc': 'Duplicado estático', category: 'perifericos-gaming' },
-      { ProductId: '999', 'Product Desc': 'Estático', category: 'tech-gadgets' }
-    ]);
-    assert.equal(merged.length, 2);
-    assert.equal(merged[0]['Product Desc'], 'GameSir X5 Lite Control USB-C');
-
-    const cats = collectCatalogCategories(merged, [{ slug: 'controles-gaming', label: 'Controles Gaming' }]);
+    const deals = [
+      manualDeal,
+      { ProductId: '999', 'Product Desc': 'Otro producto', category: 'tech-gadgets' }
+    ];
+    const cats = collectCatalogCategories(deals, [{ slug: 'controles-gaming', label: 'Controles Gaming' }]);
     assert.deepEqual(CATEGORY_SLUGS, originalSnapshot, 'CATEGORY_SLUGS no debe mutarse');
     assert.equal(cats.filter((c) => !c.isCustom).length, 11);
     const customCat = cats.find((c) => c.slug === 'controles-gaming');

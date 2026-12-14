@@ -330,29 +330,6 @@ export function mapDbProductToCatalogDeal(row) {
   };
 }
 
-export function mergeCatalogDeals(manualDeals = [], staticDeals = []) {
-  const seen = new Set();
-  const merged = [];
-
-  for (const deal of Array.isArray(manualDeals) ? manualDeals : []) {
-    if (!deal) continue;
-    const key = String(deal.ProductId || deal.id || '').trim();
-    if (key && seen.has(key)) continue;
-    if (key) seen.add(key);
-    merged.push(deal);
-  }
-
-  for (const deal of Array.isArray(staticDeals) ? staticDeals : []) {
-    if (!deal) continue;
-    const key = String(deal.ProductId || deal.id || '').trim();
-    if (key && seen.has(key)) continue;
-    if (key) seen.add(key);
-    merged.push(deal);
-  }
-
-  return merged;
-}
-
 export function collectCatalogCategories(deals = [], customCategories = []) {
   const counts = {};
   const dealLabels = {};

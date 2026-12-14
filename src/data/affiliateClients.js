@@ -481,7 +481,7 @@ export function parseAliExpressPromoCodeInfo(promoInfo, defaultCurrency = 'USD')
 }
 
 /**
- * Normaliza un producto de la API oficial al esquema de src/data/aliexpress_catalog_deals.json
+ * Normaliza un producto de la API oficial al esquema interno del catálogo
  */
 export function normalizeAliExpressApiProduct(product, { countries = ['global'], dealType = 'api-sync' } = {}) {
   const currency = product?.target_sale_price_currency || product?.sale_price_currency || 'USD';
