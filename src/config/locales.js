@@ -270,6 +270,14 @@ export const LOCALES = RAW_MARKETS.map((market) => {
   };
 });
 
+export function rebuildLocaleDictionaries() {
+  for (let i = 0; i < LOCALES.length; i++) {
+    const m = LOCALES[i];
+    const basePack = LANGUAGE_PACKS[m.lang] || LANGUAGE_PACKS.en;
+    m.dict = localizePack(basePack, m);
+  }
+}
+
 export const LEGACY_LOCALE_ALIASES = {
   'en-se': 'sv-se',
   'en-no': 'no-no',
@@ -731,6 +739,15 @@ export function buildRouteSeoMeta(localeConfig, route = { type: 'home', storeFil
       `AliExpress Guide — ${shortCountry}${TITLE_BRAND_SUFFIX}`
     ]);
     description = dict.seoGuideTitle || ui.guides.title(displayCountry);
+  } else if (type === 'comparisons') {
+    const compLabel = ui.navComparisons || 'Comparisons';
+    title = fitSeoTitle([
+      `${compLabel} Hardware & Gaming — ${shortCountry}${TITLE_BRAND_SUFFIX}`,
+      `${compLabel} — ${shortCountry}${TITLE_BRAND_SUFFIX}`
+    ]);
+    description = localeConfig.lang === 'es'
+      ? `Comparativas de periféricos gaming y tech bajo $50 en ${displayCountry} (${localeConfig.currencyCode}) con cupones aplicables hoy.`
+      : `Best gaming & tech gear comparisons under $50 in ${displayCountry} (${localeConfig.currencyCode}) with today's verified coupons.`;
   } else if (type === 'faq') {
     title = isCustomLangPack
       ? fitSeoTitle(p.faqTitle(shortCountry, localeConfig.currencyCode))
@@ -799,6 +816,8 @@ function buildAutoBreadcrumbs(localeConfig, canonicalUrl, route = {}) {
     items.push({ name: ui.navDynamics, item: canonicalUrl });
   } else if (type === 'guides') {
     items.push({ name: ui.navGuides, item: canonicalUrl });
+  } else if (type === 'comparisons') {
+    items.push({ name: ui.navComparisons || 'Comparisons', item: canonicalUrl });
   } else if (type === 'faq') {
     items.push({ name: ui.navFaq || 'FAQ', item: canonicalUrl });
   } else if (['privacy', 'impressum', 'terms', 'about', 'contact'].includes(type)) {
@@ -1100,6 +1119,7 @@ export function getRouteSuffixForLocale(route = { type: 'home', storeFilter: nul
   if (normRoute.type === 'aliexpress') return '/aliexpress';
   if (normRoute.type === 'dynamics') return `/${slugs.dynamics}`;
   if (normRoute.type === 'guides') return `/${slugs.guides}`;
+  if (normRoute.type === 'comparisons') return `/${slugs.comparisons || 'comparisons'}`;
   if (normRoute.type === 'privacy') return `/${slugs.privacy}`;
   if (normRoute.type === 'impressum') return `/${slugs.impressum || 'impressum'}`;
   if (normRoute.type === 'terms') return `/${slugs.terms}`;

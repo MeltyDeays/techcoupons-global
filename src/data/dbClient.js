@@ -264,6 +264,9 @@ export async function ensureProductsSchema(poolOverride = null) {
       ALTER TABLE public.cuponestech_products
         ADD COLUMN IF NOT EXISTS title_i18n JSONB NOT NULL DEFAULT '{}'::jsonb;
 
+      ALTER TABLE public.cuponestech_products
+        ADD COLUMN IF NOT EXISTS previous_discount_price VARCHAR(40);
+
       CREATE INDEX IF NOT EXISTS idx_products_active_created
         ON public.cuponestech_products (is_active, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_products_category
@@ -448,7 +451,12 @@ export async function updateProductPricingInDB(
   await ensureProductsSchema(p);
   const res = await p.query(
     `UPDATE public.cuponestech_products
-     SET origin_price = $2,
+     SET previous_discount_price = CASE
+           WHEN NULLIF(TRIM($3), '') IS NOT NULL AND discount_price IS DISTINCT FROM $3
+           THEN discount_price
+           ELSE previous_discount_price
+         END,
+         origin_price = $2,
          discount_price = $3,
          discount = $4,
          currency = $5,
@@ -584,4 +592,216 @@ export async function upsertCategoryToDB({ slug, labelEs, labelEn = null }, pool
   );
   const row = res.rows[0];
   return row ? { slug: row.slug, label: row.label_es, labelEs: row.label_es, labelEn: row.label_en } : null;
+}
+
+const ensuredClickPools = new WeakMap();
+const ensuredAlertPools = new WeakMap();
+
+export async function ensureOutboundClicksSchema(poolOverride = null) {
+  const p = poolOverride || getPool();
+  if (!p) return false;
+  const existing = ensuredClickPools.get(p);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    await p.query(`
+      CREATE TABLE IF NOT EXISTS public.cuponestech_outbound_clicks (
+        id BIGSERIAL PRIMARY KEY,
+        locale VARCHAR(16) NOT NULL DEFAULT 'en-us',
+        country VARCHAR(8) NOT NULL DEFAULT 'us',
+        store VARCHAR(40) NOT NULL DEFAULT 'aliexpress',
+        coupon_id VARCHAR(120),
+        coupon_code VARCHAR(64),
+        product_id VARCHAR(120),
+        destination_url TEXT NOT NULL,
+        click_type VARCHAR(40) NOT NULL DEFAULT 'outbound',
+        source_section VARCHAR(60) NOT NULL DEFAULT 'catalog',
+        referrer TEXT,
+        user_agent TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_outbound_clicks_created
+        ON public.cuponestech_outbound_clicks (created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_outbound_clicks_store_country
+        ON public.cuponestech_outbound_clicks (store, country, created_at DESC);
+    `);
+    return true;
+  })().catch((err) => {
+    ensuredClickPools.delete(p);
+    throw err;
+  });
+  ensuredClickPools.set(p, promise);
+  return promise;
+}
+
+export async function insertOutboundClickToDB(click, poolOverride = null) {
+  const p = poolOverride || getPool();
+  if (!p) return null;
+  await ensureOutboundClicksSchema(p);
+  const res = await p.query(
+    `INSERT INTO public.cuponestech_outbound_clicks (
+      locale, country, store, coupon_id, coupon_code, product_id,
+      destination_url, click_type, source_section, referrer, user_agent
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    RETURNING id, created_at`,
+    [
+      String(click.locale || 'en-us').slice(0, 16),
+      String(click.country || 'us').slice(0, 8).toLowerCase(),
+      String(click.store || 'aliexpress').slice(0, 40).toLowerCase(),
+      click.couponId ? String(click.couponId).slice(0, 120) : null,
+      click.couponCode ? String(click.couponCode).slice(0, 64) : null,
+      click.productId ? String(click.productId).slice(0, 120) : null,
+      String(click.destinationUrl || '').slice(0, 2000),
+      String(click.clickType || 'outbound').slice(0, 40),
+      String(click.sourceSection || 'catalog').slice(0, 60),
+      click.referrer ? String(click.referrer).slice(0, 500) : null,
+      click.userAgent ? String(click.userAgent).slice(0, 300) : null
+    ]
+  );
+  return res.rows[0] || null;
+}
+
+export async function getOutboundClickStatsFromDB({ days = 7, limit = 25 } = {}, poolOverride = null) {
+  const p = poolOverride || getPool();
+  if (!p) return { total: 0, byStore: [], topItems: [] };
+  await ensureOutboundClicksSchema(p);
+  const lookbackDays = Math.min(Math.max(Number(days) || 7, 1), 90);
+  const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 100);
+
+  const [totalRes, byStoreRes, topItemsRes] = await Promise.all([
+    p.query(
+      `SELECT COUNT(*)::int AS total
+       FROM public.cuponestech_outbound_clicks
+       WHERE created_at >= NOW() - make_interval(days => $1)`,
+      [lookbackDays]
+    ),
+    p.query(
+      `SELECT store, country, click_type, COUNT(*)::int AS clicks
+       FROM public.cuponestech_outbound_clicks
+       WHERE created_at >= NOW() - make_interval(days => $1)
+       GROUP BY store, country, click_type
+       ORDER BY clicks DESC
+       LIMIT $2`,
+      [lookbackDays, safeLimit]
+    ),
+    p.query(
+      `SELECT store, coupon_id, coupon_code, product_id, source_section, COUNT(*)::int AS clicks
+       FROM public.cuponestech_outbound_clicks
+       WHERE created_at >= NOW() - make_interval(days => $1)
+       GROUP BY store, coupon_id, coupon_code, product_id, source_section
+       ORDER BY clicks DESC
+       LIMIT $2`,
+      [lookbackDays, safeLimit]
+    )
+  ]);
+
+  return {
+    total: totalRes.rows[0]?.total || 0,
+    byStore: byStoreRes.rows || [],
+    topItems: topItemsRes.rows || []
+  };
+}
+
+export async function ensureAlertsLogSchema(poolOverride = null) {
+  const p = poolOverride || getPool();
+  if (!p) return false;
+  const existing = ensuredAlertPools.get(p);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    await p.query(`
+      CREATE TABLE IF NOT EXISTS public.cuponestech_alerts_log (
+        id BIGSERIAL PRIMARY KEY,
+        alert_key VARCHAR(180) NOT NULL UNIQUE,
+        alert_type VARCHAR(32) NOT NULL CHECK (alert_type IN ('coupon_new', 'price_drop')),
+        entity_id VARCHAR(120) NOT NULL,
+        channel_results JSONB NOT NULL DEFAULT '{}'::jsonb,
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_alerts_log_sent_at
+        ON public.cuponestech_alerts_log (sent_at DESC);
+    `);
+    return true;
+  })().catch((err) => {
+    ensuredAlertPools.delete(p);
+    throw err;
+  });
+  ensuredAlertPools.set(p, promise);
+  return promise;
+}
+
+export async function getRecentCouponsForAlertsFromDB({ lookbackHours = 48, limit = 20 } = {}, poolOverride = null) {
+  const p = poolOverride || getPool();
+  if (!p) return [];
+  const hours = Math.min(Math.max(Number(lookbackHours) || 48, 1), 336);
+  const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 50);
+  const res = await p.query(
+    `SELECT * FROM public.cuponestech_coupons
+     WHERE valid_from <= NOW()
+       AND valid_until > NOW()
+       AND coupon_scope = 'cart'
+       AND updated_at >= NOW() - make_interval(hours => $1)
+     ORDER BY discount_value DESC, updated_at DESC
+     LIMIT $2`,
+    [hours, safeLimit]
+  );
+  return res.rows.map(mapRowToCoupon);
+}
+
+export async function getPriceDropProductsForAlertsFromDB(
+  { categories = ['perifericos-gaming', 'tech-gadgets'], limit = 30 } = {},
+  poolOverride = null
+) {
+  const p = poolOverride || getPool();
+  if (!p) return [];
+  await ensureProductsSchema(p);
+  const safeLimit = Math.min(Math.max(Number(limit) || 30, 1), 100);
+  const res = await p.query(
+    `SELECT id, product_id, store, title, title_i18n, tracking_url, image_url,
+            origin_price, discount_price, previous_discount_price, discount,
+            currency, category, countries, updated_at
+     FROM public.cuponestech_products
+     WHERE is_active = true
+       AND category = ANY($1::text[])
+     ORDER BY updated_at DESC
+     LIMIT $2`,
+    [Array.isArray(categories) && categories.length ? categories : ['perifericos-gaming', 'tech-gadgets'], safeLimit]
+  );
+  return res.rows;
+}
+
+export async function getSentAlertKeysFromDB(keys = [], poolOverride = null) {
+  const p = poolOverride || getPool();
+  if (!p || !Array.isArray(keys) || !keys.length) return new Set();
+  await ensureAlertsLogSchema(p);
+  const res = await p.query(
+    `SELECT alert_key FROM public.cuponestech_alerts_log WHERE alert_key = ANY($1::text[])`,
+    [keys.map(String)]
+  );
+  return new Set(res.rows.map((r) => r.alert_key));
+}
+
+export async function insertAlertLogToDB(
+  { alertKey, alertType, entityId, channelResults = {}, payload = {} },
+  poolOverride = null
+) {
+  const p = poolOverride || getPool();
+  if (!p) return null;
+  await ensureAlertsLogSchema(p);
+  const res = await p.query(
+    `INSERT INTO public.cuponestech_alerts_log (
+      alert_key, alert_type, entity_id, channel_results, payload
+    ) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)
+    ON CONFLICT (alert_key) DO NOTHING
+    RETURNING id, alert_key, sent_at`,
+    [
+      String(alertKey).slice(0, 180),
+      String(alertType).slice(0, 32),
+      String(entityId).slice(0, 120),
+      JSON.stringify(channelResults || {}),
+      JSON.stringify(payload || {})
+    ]
+  );
+  return res.rows[0] || null;
 }

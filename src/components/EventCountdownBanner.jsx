@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { getActiveOrNextEvent, getEventBannerText, getEventDateLabel } from '../data/eventsCalendar.js';
-import { Flame, Clock, Sparkles, Calendar } from 'lucide-react';
+import { AFFILIATE_CONFIG } from '../config/affiliateConfig.js';
+import { trackOutboundClick } from '../utils/analytics.js';
+import { Flame, Clock, ExternalLink, Calendar } from 'lucide-react';
 
 function computeTimeLeft(targetDate) {
   const diff = Math.max(0, targetDate.getTime() - Date.now());
@@ -13,9 +15,7 @@ function computeTimeLeft(targetDate) {
 
 export default function EventCountdownBanner({
   localeConfig,
-  storeFilter = null,
-  onlyEvent1111 = false,
-  onToggleEvent1111
+  storeFilter = null
 }) {
   const [eventInfo, setEventInfo] = useState(() => getActiveOrNextEvent(new Date()));
   const [timeLeft, setTimeLeft] = useState(() =>
@@ -40,6 +40,11 @@ export default function EventCountdownBanner({
   const displayTag = storeFilter && eventInfo.codeTagByStore?.[storeFilter]
     ? eventInfo.codeTagByStore[storeFilter]
     : eventInfo.codeTag;
+
+  const isTemuStore = storeFilter === 'temu' && hasTemuInCountry;
+  const campaignUrl = isTemuStore
+    ? (AFFILIATE_CONFIG.temuBaseTrackingUrl || 'https://www.temu.com')
+    : (AFFILIATE_CONFIG.activeCampaignBanner?.targetUrl || AFFILIATE_CONFIG.aliexpressBaseTrackingUrl || 'https://www.aliexpress.com');
 
   return (
     <div className="mb-4 sm:mb-6 w-full max-w-full min-w-0 overflow-hidden rounded-2xl border-2 border-[#B85332]/40 bg-gradient-to-r from-[#FCF9F4] via-[#F6EFE4] to-[#FCF9F4] p-3.5 sm:p-5 shadow-sm">
@@ -66,7 +71,7 @@ export default function EventCountdownBanner({
           </p>
         </div>
 
-        {/* Right: Live Automatic Countdown + 11.11 Filter Button */}
+        {/* Right: Live Automatic Countdown + Direct Affiliate Campaign CTA */}
         <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end justify-between gap-2.5 shrink-0 min-w-0">
           <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2 rounded-xl border border-[#D8C8B4] bg-[#FCF9F4] px-3 py-2 shadow-sm">
             <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-[#6E6055] uppercase">
@@ -93,20 +98,25 @@ export default function EventCountdownBanner({
             </div>
           </div>
 
-          {onToggleEvent1111 && (
-            <button
-              type="button"
-              onClick={onToggleEvent1111}
-              className={`inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition shadow-sm ${
-                onlyEvent1111
-                  ? 'bg-[#1F1B18] text-[#FCF9F4]'
-                  : 'bg-[#B85332] text-[#FCF9F4] hover:bg-[#9E4224]'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{onlyEvent1111 ? txt.showing1111Btn : txt.filter1111Btn}</span>
-            </button>
-          )}
+          <a
+            href={campaignUrl}
+            target="_blank"
+            rel="noopener noreferrer sponsored"
+            onClick={() =>
+              trackOutboundClick({
+                locale: localeConfig?.code,
+                country: localeConfig?.iso,
+                store: isTemuStore ? 'temu' : 'aliexpress',
+                destinationUrl: campaignUrl,
+                clickType: 'campaign_banner_cta',
+                sourceSection: 'event_countdown_banner'
+              })
+            }
+            className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-[#B85332] px-3.5 py-2 text-xs font-extrabold text-[#FCF9F4] hover:bg-[#9E4224] transition shadow-sm"
+          >
+            <span className="truncate">{txt.ctaLabel}</span>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+          </a>
         </div>
       </div>
     </div>

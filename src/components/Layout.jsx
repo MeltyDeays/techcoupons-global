@@ -16,6 +16,8 @@ import {
   translatePathToLocale,
   getLocalizedCountryName
 } from '../data/multilingualSections.js';
+import { getActiveOrNextEvent, getEventBannerText, getEventSidebarAlt } from '../data/eventsCalendar.js';
+import { trackOutboundClick } from '../utils/analytics.js';
 import {
   ShieldAlert,
   TicketPercent,
@@ -28,7 +30,8 @@ import {
   BookOpen,
   HelpCircle,
   ArrowUp,
-  ChevronRight
+  ChevronRight,
+  Scale
 } from 'lucide-react';
 
 export function FlagImg({ iso, className = 'h-4 w-5' }) {
@@ -120,12 +123,22 @@ export default function Layout({
 
   const dynamicsUrl = getLocalizedPath(localeConfig, 'dynamics');
   const guidesUrl = getLocalizedPath(localeConfig, 'guides');
+  const comparisonsUrl = getLocalizedPath(localeConfig, 'comparisons');
   const privacyUrl = getLocalizedPath(localeConfig, 'privacy');
   const impressumUrl = getLocalizedPath(localeConfig, 'impressum');
   const termsUrl = getLocalizedPath(localeConfig, 'terms');
   const aboutUrl = getLocalizedPath(localeConfig, 'about');
   const contactUrl = getLocalizedPath(localeConfig, 'contact');
   const faqUrl = getLocalizedPath(localeConfig, 'faq');
+
+  const activeEvent = getActiveOrNextEvent();
+  const activeEventText = getEventBannerText(localeConfig.lang, activeEvent.id, hasTemuInCountry, activeStore);
+  const sidebarCampaignAlt = getEventSidebarAlt(localeConfig.lang, activeEvent.id, hasTemuInCountry, activeStore);
+  const activeCampaignImg = AFFILIATE_CONFIG.activeCampaignBanner?.imageUrl || '';
+  const activeCampaignUrl =
+    AFFILIATE_CONFIG.activeCampaignBanner?.targetUrl ||
+    AFFILIATE_CONFIG.sidebarBanners?.aliexpressBannerUrl ||
+    AFFILIATE_CONFIG.aliexpressBaseTrackingUrl;
 
   return (
     <div dir={localeConfig.rtl ? 'rtl' : 'ltr'} className="min-h-screen w-full max-w-[100vw] overflow-x-hidden flex flex-col bg-[#F6F2EA] text-[#1F1B18] font-sans">
@@ -213,6 +226,19 @@ export default function Layout({
               >
                 <BookOpen className="h-3.5 w-3.5" />
                 <span>{ui.navGuides}</span>
+              </Link>
+
+              <Link
+                to={comparisonsUrl}
+                onClick={handleScrollTopClick}
+                className={`rounded-lg px-3 py-1.5 transition flex items-center gap-1.5 whitespace-nowrap focus:outline-none ${
+                  activeSection === 'comparisons'
+                    ? 'bg-[#1F1B18] text-[#FCF9F4] shadow-sm'
+                    : 'text-[#574B40] hover:bg-[#1F1B18]/10'
+                }`}
+              >
+                <Scale className="h-3.5 w-3.5" />
+                <span>{ui.navComparisons || 'Comparativas'}</span>
               </Link>
             </nav>
 
@@ -362,6 +388,19 @@ export default function Layout({
               <BookOpen className="h-3.5 w-3.5 shrink-0" />
               <span>{ui.navGuides}</span>
             </Link>
+
+            <Link
+              to={comparisonsUrl}
+              onClick={handleScrollTopClick}
+              className={`shrink-0 rounded-full px-3 py-1.5 transition flex items-center gap-1.5 whitespace-nowrap focus:outline-none active:scale-95 ${
+                activeSection === 'comparisons'
+                  ? 'bg-[#1F1B18] text-[#FCF9F4] shadow-sm'
+                  : 'bg-[#F0E9DF] text-[#574B40] hover:bg-[#E5DAC9]'
+              }`}
+            >
+              <Scale className="h-3.5 w-3.5 shrink-0" />
+              <span>{ui.navComparisons || 'Comparativas'}</span>
+            </Link>
           </nav>
         </div>
       </header>
@@ -393,6 +432,16 @@ export default function Layout({
                       href={AFFILIATE_CONFIG.sidebarBanners.temuBannerUrl}
                       target="_blank"
                       rel="noopener sponsored"
+                      onClick={() =>
+                        trackOutboundClick({
+                          locale: localeConfig.code,
+                          country: localeConfig.iso,
+                          store: 'temu',
+                          destinationUrl: AFFILIATE_CONFIG.sidebarBanners.temuBannerUrl,
+                          clickType: 'sidebar_banner',
+                          sourceSection: 'layout_sidebar'
+                        })
+                      }
                       className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#B85332] px-3 py-2 text-xs font-bold text-[#FCF9F4] hover:bg-[#9E4325] transition"
                     >
                       <span>{dict.btnGoStore}</span>
@@ -401,37 +450,67 @@ export default function Layout({
                   </div>
                 )}
 
-                {AFFILIATE_CONFIG.sidebarBanners.aliexpressBannerUrl && (
+                {activeCampaignUrl && (
                   <div className="overflow-hidden rounded-xl border border-[#7A3B24]/40 bg-[#F6F2EA] shadow-sm">
-                    {AFFILIATE_CONFIG.aliexpress1111BannerImg ? (
+                    {activeCampaignImg ? (
                       <a
-                        href={AFFILIATE_CONFIG.sidebarBanners.aliexpressBannerUrl}
+                        href={activeCampaignUrl}
                         target="_blank"
                         rel="noopener sponsored"
+                        onClick={() =>
+                          trackOutboundClick({
+                            locale: localeConfig.code,
+                            country: localeConfig.iso,
+                            store: 'aliexpress',
+                            destinationUrl: activeCampaignUrl,
+                            clickType: 'sidebar_campaign_banner',
+                            sourceSection: 'layout_sidebar'
+                          })
+                        }
                         className="block group overflow-hidden"
-                        title="AliExpress 11.11 Sale - Up to 90% Off"
+                        title={sidebarCampaignAlt}
                       >
                         <img
-                          src={AFFILIATE_CONFIG.aliexpress1111BannerImg}
-                          alt="AliExpress 11.11 Sale - Up to 90% Off"
+                          src={activeCampaignImg}
+                          alt={sidebarCampaignAlt}
                           className="w-full h-auto object-cover group-hover:scale-105 transition-transform duration-300"
                           width="300"
                           height="250"
+                          loading="lazy"
                         />
                       </a>
                     ) : (
-                      <div className="p-4">
-                        <div className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#7A3B24]">
-                          <Sparkles className="h-3.5 w-3.5" />
-                          <span>ALIEXPRESS</span>
+                      <div className="p-4 space-y-2" role="region" aria-label={sidebarCampaignAlt}>
+                        <div className="flex items-center justify-between gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#7A3B24]">
+                          <span className="inline-flex items-center gap-1">
+                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                            <span>{activeEvent.codeTagByStore?.aliexpress || 'ALIEXPRESS'}</span>
+                          </span>
                         </div>
+                        <p className="text-xs font-extrabold text-[#1F1B18] leading-snug">
+                          {activeEventText.title}
+                        </p>
+                        <p className="text-[11px] text-[#574B40] leading-snug line-clamp-3">
+                          {activeEventText.desc}
+                        </p>
                         <a
-                          href={AFFILIATE_CONFIG.sidebarBanners.aliexpressBannerUrl}
+                          href={activeCampaignUrl}
                           target="_blank"
                           rel="noopener sponsored"
-                          className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#7A3B24] px-3 py-2 text-xs font-bold text-[#FCF9F4] hover:bg-[#5E2C1A] transition"
+                          aria-label={sidebarCampaignAlt}
+                          onClick={() =>
+                            trackOutboundClick({
+                              locale: localeConfig.code,
+                              country: localeConfig.iso,
+                              store: 'aliexpress',
+                              destinationUrl: activeCampaignUrl,
+                              clickType: 'sidebar_campaign_banner',
+                              sourceSection: 'layout_sidebar'
+                            })
+                          }
+                          className="mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#7A3B24] px-3 py-2 text-xs font-bold text-[#FCF9F4] hover:bg-[#5E2C1A] transition"
                         >
-                          <span>{dict.btnGoStore}</span>
+                          <span>{activeEventText.ctaLabel || dict.btnGoStore}</span>
                           <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                       </div>
@@ -613,6 +692,18 @@ export default function Layout({
                   <span className="flex items-center gap-1.5">
                     <BookOpen className="h-3.5 w-3.5 text-[#3D6352]" />
                     {ui.navGuides}
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#7A6B5E]" />
+                </Link>
+
+                <Link
+                  to={comparisonsUrl}
+                  onClick={handleScrollTopClick}
+                  className="flex items-center justify-between rounded-xl px-3 py-2 font-bold text-[#1F1B18] bg-[#F6F2EA] hover:bg-[#ECE5D8] transition focus:outline-none"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Scale className="h-3.5 w-3.5 text-[#B85332]" />
+                    {ui.navComparisons || 'Comparativas'}
                   </span>
                   <ChevronRight className="h-3.5 w-3.5 text-[#7A6B5E]" />
                 </Link>

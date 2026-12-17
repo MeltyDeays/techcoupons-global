@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { getSectionText } from '../data/multilingualSections.js';
 import { getCouponLabels } from '../data/couponLabelsI18n.js';
 import { resolveCouponExpiration, isNewUserCoupon } from '../data/couponLifecycle.js';
+import { trackOutboundClick } from '../utils/analytics.js';
 import {
   Copy,
   Check,
@@ -88,8 +89,18 @@ export default function CouponCard({ coupon, localeConfig }) {
 
   // Step 1: Copiar código al portapapeles, revelar en tarjeta, abrir tienda oficial en nueva pestaña (inyección de cookie) y mostrar modal explicativo
   const handleRevealAndCopy = async () => {
-    // Abrir inmediatamente la tienda oficial en nueva pestaña con tu tracking de afiliado (deposita la cookie de 30 días)
+    // Abrir inmediatamente la tienda oficial en nueva pestaña con tu tracking de afiliado (deposita la cookie de 3 días de AliExpress Portals)
     if (coupon.affiliateLink) {
+      trackOutboundClick({
+        locale: localeConfig?.code,
+        country: localeConfig?.iso,
+        store: coupon.store,
+        couponId: coupon.id,
+        couponCode: coupon.code,
+        destinationUrl: coupon.affiliateLink,
+        clickType: 'coupon_reveal',
+        sourceSection: 'coupon_card'
+      });
       try {
         window.open(coupon.affiliateLink, '_blank', 'noopener');
       } catch {
@@ -362,6 +373,18 @@ export default function CouponCard({ coupon, localeConfig }) {
             href={coupon.affiliateLink}
             target="_blank"
             rel="noopener sponsored"
+            onClick={() =>
+              trackOutboundClick({
+                locale: localeConfig?.code,
+                country: localeConfig?.iso,
+                store: coupon.store,
+                couponId: coupon.id,
+                couponCode: coupon.code,
+                destinationUrl: coupon.affiliateLink,
+                clickType: 'coupon_store_link',
+                sourceSection: 'coupon_card'
+              })
+            }
             className="inline-flex items-center justify-center gap-1 text-center text-xs font-bold text-[#6E6055] hover:text-[#1F1B18] py-0.5 transition"
           >
             <span>{dict.btnGoStore}</span>
@@ -485,7 +508,19 @@ export default function CouponCard({ coupon, localeConfig }) {
               href={coupon.affiliateLink}
               target="_blank"
               rel="noopener sponsored"
-              onClick={() => setModalOpen(false)}
+              onClick={() => {
+                trackOutboundClick({
+                  locale: localeConfig?.code,
+                  country: localeConfig?.iso,
+                  store: coupon.store,
+                  couponId: coupon.id,
+                  couponCode: coupon.code,
+                  destinationUrl: coupon.affiliateLink,
+                  clickType: 'coupon_modal_cta',
+                  sourceSection: 'coupon_modal'
+                });
+                setModalOpen(false);
+              }}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#3D6352] px-5 py-3.5 text-sm font-extrabold text-[#FCF9F4] shadow-md hover:bg-[#2E4D3F] transition"
             >
               <span>{dict.btnGoStore}</span>

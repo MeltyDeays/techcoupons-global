@@ -3,9 +3,6 @@
 // App Dynamics & Mini-Games, 30-Day Price Adjustment & US Locker Guides,
 // Shipping Tables, and Localized Route & Category Slugs.
 
-import { EXTRA_LANG_SECTIONS } from './multilingualExtraSections.js';
-import { NATIONAL_LANG_SECTIONS } from './multilingualNationalSections.js';
-
 const BASE_DYNAMICS_EN = [
   {
     id: 'dyn-credit777',
@@ -476,10 +473,49 @@ export const SECTION_I18N = {
       g3Desc: (country) =>
         `When shopping from ${country}, you can either ship directly to your home address in local currency or—if you use a US freight forwarder / locker address (Miami, FL 33166 / 33122)—select "United States (US Locker)" in the top region selector to unlock US domestic free shipping and USD promo codes.`
     }
-  },
+  }
+};
 
-  ...EXTRA_LANG_SECTIONS,
-  ...NATIONAL_LANG_SECTIONS
+export function registerExtraSections(extraSections, nationalSections) {
+  Object.assign(SECTION_I18N, extraSections || {}, nationalSections || {});
+}
+
+if (typeof window === 'undefined') {
+  const [{ EXTRA_LANG_SECTIONS }, { NATIONAL_LANG_SECTIONS }] = await Promise.all([
+    import('./multilingualExtraSections.js'),
+    import('./multilingualNationalSections.js')
+  ]);
+  registerExtraSections(EXTRA_LANG_SECTIONS, NATIONAL_LANG_SECTIONS);
+}
+
+const NAV_COMPARISONS_BY_LANG = {
+  en: 'Comparisons',
+  es: 'Comparativas',
+  pt: 'Comparativos',
+  fr: 'Comparatifs',
+  de: 'Vergleiche',
+  it: 'Confronti',
+  nl: 'Vergelijkingen',
+  pl: 'Porównania',
+  ja: '比較ガイド',
+  ko: '비교 가이드',
+  ar: 'مقارنات',
+  zh: '选购对比',
+  ru: 'Сравнения',
+  tr: 'Karşılaştırmalar',
+  sv: 'Jämförelser',
+  no: 'Sammenligninger',
+  da: 'Sammenligninger',
+  fi: 'Vertailut',
+  el: 'Συγκρίσεις',
+  cs: 'Srovnání',
+  ro: 'Comparații',
+  hu: 'Összehasonlítások',
+  uk: 'Порівняння',
+  th: 'เปรียบเทียบสินค้า',
+  vi: 'So sánh sản phẩm',
+  he: 'השוואות',
+  ms: 'Perbandingan'
 };
 
 const NAV_FAQ_BY_LANG = {
@@ -709,6 +745,7 @@ export function getSectionText(lang = 'en') {
   const marketUi = MARKET_UI_BY_LANG[lang] || MARKET_UI_BY_LANG.en;
   return {
     navFaq: NAV_FAQ_BY_LANG[lang] || NAV_FAQ_BY_LANG.en,
+    navComparisons: NAV_COMPARISONS_BY_LANG[lang] || NAV_COMPARISONS_BY_LANG.en,
     ...marketUi,
     ...base
   };
@@ -721,6 +758,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   es: {
     dynamics: 'dinamicas',
     guides: 'guias',
+    comparisons: 'comparativas',
     privacy: 'privacidad',
     terms: 'terminos',
     about: 'nosotros',
@@ -730,6 +768,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   en: {
     dynamics: 'dynamics',
     guides: 'guides',
+    comparisons: 'comparisons',
     privacy: 'privacy',
     terms: 'terms',
     about: 'about',
@@ -739,6 +778,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   pt: {
     dynamics: 'dinamicas',
     guides: 'guias',
+    comparisons: 'comparativos',
     privacy: 'privacidade',
     terms: 'termos',
     about: 'sobre',
@@ -748,6 +788,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   fr: {
     dynamics: 'dynamiques',
     guides: 'guides',
+    comparisons: 'comparatifs',
     privacy: 'confidentialite',
     terms: 'conditions',
     about: 'a-propos',
@@ -757,6 +798,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   de: {
     dynamics: 'minispiele',
     guides: 'ratgeber',
+    comparisons: 'vergleiche',
     privacy: 'datenschutz',
     terms: 'bedingungen',
     about: 'ueber-uns',
@@ -766,6 +808,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   it: {
     dynamics: 'dinamiche',
     guides: 'guide',
+    comparisons: 'confronti',
     privacy: 'privacy',
     terms: 'termini',
     about: 'chi-siamo',
@@ -775,6 +818,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   nl: {
     dynamics: 'minigames',
     guides: 'gidsen',
+    comparisons: 'vergelijkingen',
     privacy: 'privacy',
     terms: 'voorwaarden',
     about: 'over-ons',
@@ -784,6 +828,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   pl: {
     dynamics: 'minigry',
     guides: 'poradniki',
+    comparisons: 'porownania',
     privacy: 'prywatnosc',
     terms: 'regulamin',
     about: 'o-nas',
@@ -793,6 +838,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   ja: {
     dynamics: 'minigames',
     guides: 'guides',
+    comparisons: 'comparisons',
     privacy: 'privacy',
     terms: 'terms',
     about: 'about',
@@ -802,6 +848,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   ko: {
     dynamics: 'minigames',
     guides: 'guides',
+    comparisons: 'comparisons',
     privacy: 'privacy',
     terms: 'terms',
     about: 'about',
@@ -811,6 +858,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   ar: {
     dynamics: 'al-aab',
     guides: 'dalil',
+    comparisons: 'muqaranat',
     privacy: 'khususiya',
     terms: 'shuroot',
     about: 'man-nahnu',
@@ -820,6 +868,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   zh: {
     dynamics: 'huodong',
     guides: 'zhinan',
+    comparisons: 'duibi',
     privacy: 'yinsi',
     terms: 'tiaokuan',
     about: 'guanyu',
@@ -829,6 +878,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   ru: {
     dynamics: 'mini-igry',
     guides: 'gaidy',
+    comparisons: 'sravneniya',
     privacy: 'konfidentsialnost',
     terms: 'usloviya',
     about: 'o-nas',
@@ -838,6 +888,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   tr: {
     dynamics: 'mini-oyunlar',
     guides: 'rehberler',
+    comparisons: 'karsilastirmalar',
     privacy: 'gizlilik',
     terms: 'kosullar',
     about: 'hakkimizda',
@@ -847,6 +898,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   sv: {
     dynamics: 'minispel',
     guides: 'guider',
+    comparisons: 'jamforelser',
     privacy: 'integritet',
     terms: 'villkor',
     about: 'om-oss',
@@ -856,6 +908,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   no: {
     dynamics: 'minispill',
     guides: 'guider',
+    comparisons: 'sammenligninger',
     privacy: 'personvern',
     terms: 'vilkar',
     about: 'om-oss',
@@ -865,6 +918,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   da: {
     dynamics: 'minispil',
     guides: 'guider',
+    comparisons: 'sammenligninger',
     privacy: 'privatliv',
     terms: 'vilkaar',
     about: 'om-os',
@@ -874,6 +928,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   fi: {
     dynamics: 'minipelit',
     guides: 'oppaat',
+    comparisons: 'vertailut',
     privacy: 'tietosuoja',
     terms: 'ehdot',
     about: 'tietoja',
@@ -883,6 +938,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   el: {
     dynamics: 'mini-paichnidia',
     guides: 'odigoi',
+    comparisons: 'sygkriseis',
     privacy: 'aporrito',
     terms: 'oroi',
     about: 'schetika',
@@ -892,6 +948,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   cs: {
     dynamics: 'minihry',
     guides: 'pruvodce',
+    comparisons: 'srovnani',
     privacy: 'soukromi',
     terms: 'podminky',
     about: 'o-nas',
@@ -901,6 +958,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   ro: {
     dynamics: 'mini-jocuri',
     guides: 'ghiduri',
+    comparisons: 'comparatii',
     privacy: 'confidentialitate',
     terms: 'termeni',
     about: 'despre-noi',
@@ -910,6 +968,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   hu: {
     dynamics: 'minijatekok',
     guides: 'utmutatok',
+    comparisons: 'osszehasonlitas',
     privacy: 'adatvedelem',
     terms: 'feltetelek',
     about: 'rolunk',
@@ -919,6 +978,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   uk: {
     dynamics: 'mini-ihry',
     guides: 'poradnyky',
+    comparisons: 'porivniannia',
     privacy: 'konfidentsiinist',
     terms: 'umovy',
     about: 'pro-nas',
@@ -928,6 +988,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   th: {
     dynamics: 'minigames',
     guides: 'khumue',
+    comparisons: 'priapthiap',
     privacy: 'privacy',
     terms: 'terms',
     about: 'about',
@@ -937,6 +998,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   vi: {
     dynamics: 'tro-choi',
     guides: 'huong-dan',
+    comparisons: 'so-sanh',
     privacy: 'bao-mat',
     terms: 'dieu-khoan',
     about: 'gioi-thieu',
@@ -946,6 +1008,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   he: {
     dynamics: 'mishakim',
     guides: 'madrikhim',
+    comparisons: 'hashvaot',
     privacy: 'pratiyut',
     terms: 'tnaim',
     about: 'odot',
@@ -955,6 +1018,7 @@ export const ROUTE_SLUGS_BY_LANG = {
   ms: {
     dynamics: 'permainan-mini',
     guides: 'panduan',
+    comparisons: 'perbandingan',
     privacy: 'privasi',
     terms: 'terma',
     about: 'tentang-kami',

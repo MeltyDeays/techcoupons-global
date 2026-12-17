@@ -97,6 +97,8 @@ function shortDate(iso, localeCode) {
   }
 }
 
+const AUTO_SYNC_ORIGINS = new Set(['admitad', 'aliexpress_portal', 'takeads', 'awin', 'cj']);
+
 const isGlobalTarget = (k) => {
   const norm = String(k || '').toLowerCase().trim();
   return norm === '*' || norm === 'global' || norm === 'all' || norm === 'ww';
@@ -136,6 +138,12 @@ export function getVerifiedCouponsForLocale(localeConfig, coupons = VERIFIED_COU
         ? rawNote
         : (stripPromoCodeFromText(rawNote, c.code) || null);
 
+      const verifiedDateStr = shortDate(c.lastVerifiedAt, localeConfig.code);
+      const isAutoSynced = AUTO_SYNC_ORIGINS.has(String(c.sourceOrigin || '').toLowerCase());
+      const verifiedLabel = isAutoSynced && typeof L.verifiedAutoSync === 'function'
+        ? L.verifiedAutoSync(verifiedDateStr)
+        : L.verified(verifiedDateStr);
+
       return {
         ...c,
         expiresAt: c.validUntil,
@@ -144,7 +152,8 @@ export function getVerifiedCouponsForLocale(localeConfig, coupons = VERIFIED_COU
         discountLabel,
         minSpendLabel: c.minSpend > 0 ? minSpendFormatted : L.noMin,
         requirements,
-        verifiedLabel: L.verified(shortDate(c.lastVerifiedAt, localeConfig.code))
+        verifiedLabel,
+        isAutoSynced
       };
     });
 }

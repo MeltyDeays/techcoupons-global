@@ -4,6 +4,7 @@ import { getSectionText } from '../data/multilingualSections.js';
 import { getCouponLabels } from '../data/couponLabelsI18n.js';
 import { resolveCouponExpiration } from '../data/couponLifecycle.js';
 import { formatExpirationLabel } from './CouponCard.jsx';
+import { trackOutboundClick } from '../utils/analytics.js';
 
 export default function CampaignCard({ campaign, localeConfig }) {
   const { dict } = localeConfig;
@@ -65,6 +66,17 @@ export default function CampaignCard({ campaign, localeConfig }) {
         href={campaign.affiliateLink}
         target="_blank"
         rel="noopener noreferrer sponsored"
+        onClick={() =>
+          trackOutboundClick({
+            locale: localeConfig?.code,
+            country: localeConfig?.iso,
+            store: campaign.store,
+            couponId: campaign.id,
+            destinationUrl: campaign.affiliateLink,
+            clickType: 'campaign_card_cta',
+            sourceSection: 'campaign_card'
+          })
+        }
         className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#B85332] px-3.5 py-2.5 text-xs font-extrabold text-[#FCF9F4] shadow-xs transition hover:bg-[#9E4224]"
       >
         <span>{campLabels.ctaLabel}</span>

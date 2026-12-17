@@ -23,6 +23,7 @@ import {
 } from '../src/data/multilingualSections.js';
 import { resolveLocalizedProductTitle } from '../src/utils/manualCatalog.js';
 import { getLegalDocument } from '../src/data/legalContent.js';
+import { BASE_COMPARISONS } from '../src/data/comparisonsData.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -85,6 +86,12 @@ function buildStaticBodyMarkup(localeConfig, route, coupons, options = {}) {
     const ex5 = formatLocalPrice(5, localeConfig);
     heading = ui.guides.title(displayCountry);
     subtitle = ui.guides.subtitle(ex20, ex15, ex5);
+  }
+  if (route.type === 'comparisons') {
+    heading = `${ui.navComparisons || 'Comparisons'} — ${displayCountry} (${localeConfig.currencyCode})`;
+    subtitle = localeConfig.lang === 'es'
+      ? 'Comparativas de periféricos gaming y hardware bajo $50 USD con cupones aplicables hoy.'
+      : 'Gaming & hardware comparisons under $50 USD stackable with active cart coupons.';
   }
   if (route.type === 'category') {
     const catName = dict.categories[route.slug] || route.slug;
@@ -254,6 +261,15 @@ function buildStaticBodyMarkup(localeConfig, route, coupons, options = {}) {
         </section>
         ${guideBlock}
         ${faqBlock}`;
+  } else if (route.type === 'comparisons') {
+    const isEs = localeConfig.lang === 'es';
+    const compCardsHtml = BASE_COMPARISONS.map((c) => `
+        <article class="comparison-card">
+          <h2>${escapeHtml(isEs ? c.titleEs : c.titleEn)}</h2>
+          <p>${escapeHtml(isEs ? c.summaryEs : c.summaryEn)}</p>
+          <ul>${c.picks.map((p) => `<li><strong>${escapeHtml(p.model)}</strong> (${escapeHtml(p.priceRange)}) — ${escapeHtml(isEs ? p.bestForEs : p.bestForEn)}</li>`).join('')}</ul>
+        </article>`).join('\n');
+    sectionContent = `<section class="comparisons-list">${compCardsHtml}</section>\n${faqBlock}`;
   } else if (route.type === 'faq') {
     sectionContent = `${faqBlock}\n${guideBlock}`;
   } else if (['privacy', 'impressum', 'terms', 'about', 'contact'].includes(route.type)) {
@@ -331,7 +347,8 @@ function buildStaticBodyMarkup(localeConfig, route, coupons, options = {}) {
         <nav>
           <a href="/${localeConfig.code}">${escapeHtml(ui.navAll)}</a> |
           ${hasTemuInCountry ? `<a href="/${localeConfig.code}/temu">${escapeHtml(ui.navTemu)}</a> |\n          ` : ''}<a href="/${localeConfig.code}/${slugs.dynamics}">${escapeHtml(ui.navDynamics)}</a> |
-          <a href="/${localeConfig.code}/${slugs.guides}">${escapeHtml(ui.navGuides)}</a>
+          <a href="/${localeConfig.code}/${slugs.guides}">${escapeHtml(ui.navGuides)}</a> |
+          <a href="/${localeConfig.code}/${slugs.comparisons || 'comparisons'}">${escapeHtml(ui.navComparisons || 'Comparisons')}</a>
         </nav>
         <nav class="categories-nav">
           ${categoriesNavHtml}

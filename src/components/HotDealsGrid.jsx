@@ -28,6 +28,7 @@ import {
   filterDealsByLocalizedQuery
 } from '../utils/manualCatalog.js';
 import { copyTextSafe } from '../utils/clipboard.js';
+import { trackOutboundClick } from '../utils/analytics.js';
 
 const PAGE_SIZE = 20;
 
@@ -393,6 +394,17 @@ export default function HotDealsGrid({
                     href={promoUrl}
                     target="_blank"
                     rel="noopener sponsored"
+                    onClick={() =>
+                      trackOutboundClick({
+                        locale: localeConfig?.code,
+                        country: localeConfig?.iso,
+                        store: deal.store || 'aliexpress',
+                        productId: pid,
+                        destinationUrl: promoUrl,
+                        clickType: 'product_image_click',
+                        sourceSection: 'hot_deals_grid'
+                      })
+                    }
                     className="block w-full h-full"
                   >
                     <img
@@ -483,6 +495,17 @@ export default function HotDealsGrid({
                       href={promoUrl}
                       target="_blank"
                       rel="noopener sponsored"
+                      onClick={() =>
+                        trackOutboundClick({
+                          locale: localeConfig?.code,
+                          country: localeConfig?.iso,
+                          store: deal.store || 'aliexpress',
+                          productId: pid,
+                          destinationUrl: promoUrl,
+                          clickType: 'product_deal_cta',
+                          sourceSection: 'hot_deals_grid'
+                        })
+                      }
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#B85332] px-3 py-2 text-xs font-bold text-[#FCF9F4] hover:bg-[#9E4224] transition shadow-sm"
                     >
                       <span>{isEs ? 'Ver Oferta' : 'View Deal'}</span>

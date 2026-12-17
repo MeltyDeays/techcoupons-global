@@ -46,14 +46,18 @@ export const AFFILIATE_CONFIG = {
   // Enlace oficial generado y firmado vía AliExpress Open Platform API (Tracking ID: default)
   aliexpressBaseTrackingUrl: 'https://s.click.aliexpress.com/e/_c3mBZjPN',
 
-  // 5. Banner Oficial AliExpress 11.11 USA / Global (300x250)
-  aliexpress1111BannerUrl: 'https://s.click.aliexpress.com/e/_c324e7rz?bz=300*250',
-  aliexpress1111BannerImg: 'https://ae-pic-a1.aliexpress-media.com/kf/Sf58b797f023146b3b1fbe2b9f9f48647O.png',
+  // 5. Campaña Estacional Activa en Barra Lateral (reemplaza 11.11 fijo; configurable vía VITE_*)
+  activeCampaignBanner: {
+    active: true,
+    store: 'aliexpress',
+    targetUrl: readPublicEnv('VITE_ALIEXPRESS_CAMPAIGN_BANNER_URL') || 'https://s.click.aliexpress.com/e/_c3mBZjPN',
+    imageUrl: readPublicEnv('VITE_ALIEXPRESS_CAMPAIGN_BANNER_IMG')
+  },
 
   // 6. Banners laterales (<aside>) — Si active: false, se ocultan automáticamente
   sidebarBanners: {
     active: true,
     temuBannerUrl: readPublicEnv('VITE_TEMU_BANNER_URL'),
-    aliexpressBannerUrl: 'https://s.click.aliexpress.com/e/_c324e7rz?bz=300*250'
+    aliexpressBannerUrl: readPublicEnv('VITE_ALIEXPRESS_CAMPAIGN_BANNER_URL') || 'https://s.click.aliexpress.com/e/_c3mBZjPN'
   }
 };

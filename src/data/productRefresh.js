@@ -195,6 +195,7 @@ export async function refreshActiveProductsInDB({
         id: row.id,
         originPrice,
         discountPrice,
+        previousDiscountPrice: discountPrice !== (row.discount_price || '') ? (row.discount_price || '') : undefined,
         discount,
         currency,
         trackingUrl,
