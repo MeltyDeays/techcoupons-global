@@ -12,7 +12,7 @@ import {
   getTemuIntegrationConfig,
   fetchTemuAffiliateOffers
 } from '../src/data/affiliateClients.js';
-import { upsertCouponToDB } from '../src/data/dbClient.js';
+import { upsertCouponToDB, pruneCouponsInDB } from '../src/data/dbClient.js';
 import { LOCALES, BASE_DOMAIN } from '../src/config/locales.js';
 import { submitIndexNow } from '../src/utils/indexnow.js';
 import { isAuthorizedWithAdminSecret, applyValidatedCorsHeaders } from './_adminAuth.js';
@@ -63,6 +63,9 @@ export default async function handler(req, res) {
   const admitadWebsiteId = process.env.ADMITAD_WEBSITE_ID;
 
   let admitadSynced = false;
+  let syncedAdmitadCartIds = [];
+  let syncedAliCampaignIds = [];
+  let syncedAdmitadCampaignIds = [];
 
   if (!isProductsOnly && (admitadToken || (admitadClientId && admitadClientSecret))) {
     try {
@@ -97,6 +100,9 @@ export default async function handler(req, res) {
         rejected: invalid.length
       };
       results.syncedCoupons.push(...cartCoupons, ...enrichedCampaigns);
+      syncedAdmitadCartIds = cartCoupons.map((c) => c.id);
+      syncedAliCampaignIds = enrichedCampaigns.filter((c) => c.sourceOrigin === 'aliexpress_portal').map((c) => c.id);
+      syncedAdmitadCampaignIds = enrichedCampaigns.filter((c) => c.sourceOrigin === 'admitad').map((c) => c.id);
       admitadSynced = true;
     } catch (err) {
       results.admitad = { status: 'ERROR', source: 'OAUTH2_API', message: err.message };
@@ -132,6 +138,10 @@ export default async function handler(req, res) {
           rejected: parsed.invalid.length
         };
         results.syncedCoupons.push(...cartCoupons, ...enrichedCampaigns);
+        syncedAdmitadCartIds = cartCoupons.map((c) => c.id);
+        syncedAliCampaignIds = enrichedCampaigns.filter((c) => c.sourceOrigin === 'aliexpress_portal').map((c) => c.id);
+        syncedAdmitadCampaignIds = enrichedCampaigns.filter((c) => c.sourceOrigin === 'admitad').map((c) => c.id);
+        admitadSynced = true;
       } else {
         results.admitad = { status: 'ERROR', source: 'LIVE_XML_FEED', message: `HTTP ${resp.status} al leer feed XML` };
       }
@@ -235,6 +245,25 @@ export default async function handler(req, res) {
       }
     }
     results.savedToDb = savedToDb;
+  }
+
+  if (!isProductsOnly && process.env.DATABASE_URL) {
+    const pruned = { deletedExpired: 0, deletedRemoved: 0, totalDeleted: 0 };
+    const accum = (r) => {
+      pruned.deletedExpired += r.deletedExpired;
+      pruned.deletedRemoved += r.deletedRemoved;
+      pruned.totalDeleted += r.totalDeleted;
+    };
+    if (includeCart && admitadSynced && syncedAdmitadCartIds.length > 0) {
+      accum(await pruneCouponsInDB({ sourceOrigin: 'admitad', couponScope: 'cart', keepIds: syncedAdmitadCartIds }));
+    } else {
+      accum(await pruneCouponsInDB());
+    }
+    if (includeCampaigns && admitadSynced) {
+      if (syncedAliCampaignIds.length > 0) accum(await pruneCouponsInDB({ sourceOrigin: 'aliexpress_portal', couponScope: 'campaign', keepIds: syncedAliCampaignIds }));
+      if (syncedAdmitadCampaignIds.length > 0) accum(await pruneCouponsInDB({ sourceOrigin: 'admitad', couponScope: 'campaign', keepIds: syncedAdmitadCampaignIds }));
+    }
+    results.couponsPruned = pruned;
   }
 
   const isConfigured =

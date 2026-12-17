@@ -30,7 +30,11 @@ function isGlobalRegion(r) {
 function safeIsoDate(raw, fallback = '') {
   const val = String(raw ?? '').trim();
   if (!val || /^none$/i.test(val)) return fallback;
-  const d = new Date(val);
+  // Admitad devuelve fechas sin zona horaria; fijar UTC evita desfases entre runner y máquina local.
+  const normalized = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(val)
+    ? `${val.replace(' ', 'T')}Z`
+    : val;
+  const d = new Date(normalized);
   return Number.isNaN(d.getTime()) ? fallback : d.toISOString();
 }
 
@@ -148,7 +152,7 @@ function parseAdmitadOfferTerms(name, item) {
 
 function resolveAdmitadCountries(item) {
   const desc = String(item.description || '');
-  const exclMatch = desc.match(/Excluded countries:\s*([A-Za-z,\s]+)/i);
+  const exclMatch = desc.match(/(?:Excluded\s+countries|excluding(?:\s+ship\s+to)?)\s*[:：]\s*([A-Za-z,\s]+)/i);
   const excludedSet = new Set(
     (exclMatch?.[1] || '')
       .split(',')
@@ -498,6 +502,26 @@ export function parseAndValidateFeed(rawItems, source = 'manual', options = {}) 
     } else {
       invalid.push({ coupon: c, errors: errs });
     }
+  }
+
+  if (source === 'admitad') {
+    // Descarta duplicados exactos (mismo store/código/países) y el duplicado 'global' cuando existe versión con exclusiones.
+    const restrictedCodes = new Set(
+      valid
+        .filter((c) => c.couponScope === 'cart' && c.code && !c.countries?.includes('global'))
+        .map((c) => `${c.store}:${c.code.toUpperCase()}`)
+    );
+    const seen = new Set();
+    const deduped = valid.filter((c) => {
+      if (c.couponScope !== 'cart' || !c.code) return true;
+      const codeKey = `${c.store}:${c.code.toUpperCase()}`;
+      if (c.countries?.includes('global') && restrictedCodes.has(codeKey)) return false;
+      const exactKey = `${codeKey}:${[...(c.countries || [])].sort().join(',')}`;
+      if (seen.has(exactKey)) return false;
+      seen.add(exactKey);
+      return true;
+    });
+    return { valid: deduped, invalid };
   }
 
   return { valid, invalid };

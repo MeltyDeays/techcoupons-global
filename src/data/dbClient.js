@@ -157,6 +157,40 @@ export async function upsertCouponToDB(c) {
 }
 
 /**
+ * Elimina cupones vencidos y, opcionalmente, filas de un origen/scope que ya no
+ * vienen en el feed activo (solo si keepIds es no vacío para evitar borrados por fallo).
+ */
+export async function pruneCouponsInDB(
+  { sourceOrigin = null, couponScope = null, keepIds = null } = {},
+  poolOverride = null
+) {
+  const p = poolOverride || getPool();
+  if (!p) return { deletedExpired: 0, deletedRemoved: 0, totalDeleted: 0 };
+
+  const expiredRes = await p.query(
+    `DELETE FROM public.cuponestech_coupons
+     WHERE valid_until <= NOW()
+     RETURNING id`
+  );
+  const deletedExpired = expiredRes.rowCount || expiredRes.rows?.length || 0;
+
+  let deletedRemoved = 0;
+  if (sourceOrigin && couponScope && Array.isArray(keepIds) && keepIds.length > 0) {
+    const removedRes = await p.query(
+      `DELETE FROM public.cuponestech_coupons
+       WHERE source_origin = $1
+         AND coupon_scope = $2
+         AND NOT (id = ANY($3::text[]))
+       RETURNING id`,
+      [sourceOrigin, couponScope, keepIds]
+    );
+    deletedRemoved = removedRes.rowCount || removedRes.rows?.length || 0;
+  }
+
+  return { deletedExpired, deletedRemoved, totalDeleted: deletedExpired + deletedRemoved };
+}
+
+/**
  * Mapea fila SQL al objeto Coupon esperado por el frontend
  */
 function mapRowToCoupon(r) {

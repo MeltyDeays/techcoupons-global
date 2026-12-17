@@ -62,7 +62,10 @@ async function getXmlContent() {
 function safeIso(raw) {
   const val = String(raw || '').trim();
   if (!val || /^none$/i.test(val)) return '';
-  const d = new Date(val);
+  const normalized = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(val)
+    ? `${val.replace(' ', 'T')}Z`
+    : val;
+  const d = new Date(normalized);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
 }
 

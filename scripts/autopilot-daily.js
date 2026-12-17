@@ -16,6 +16,7 @@ import { parseAndValidateFeed, enrichCampaignsWithPortalsLinks } from './ingest-
 import { parseAdmitadXml } from './ingest-admitad-xml.js';
 import {
   upsertCouponToDB,
+  pruneCouponsInDB,
   pruneStaleAutoProductsInDB
 } from '../src/data/dbClient.js';
 import { refreshActiveProductsInDB } from '../src/data/productRefresh.js';
@@ -103,6 +104,7 @@ export async function runDailyAutopilot({ mode = 'all' } = {}) {
           campaignsValid: enrichedCampaigns.length,
           saved: 0
         };
+        admitadOk = true;
       }
     } catch (err) {
       summary.coupons = { status: 'ERROR', source: 'LIVE_XML_FEED', message: err.message, saved: 0 };
@@ -121,6 +123,33 @@ export async function runDailyAutopilot({ mode = 'all' } = {}) {
       }
     }
     summary.coupons.saved = saved;
+  }
+
+  if (process.env.DATABASE_URL && (runCoupons || runCampaigns)) {
+    const pruned = { deletedExpired: 0, deletedRemoved: 0, totalDeleted: 0 };
+    const accum = (r) => {
+      pruned.deletedExpired += r.deletedExpired;
+      pruned.deletedRemoved += r.deletedRemoved;
+      pruned.totalDeleted += r.totalDeleted;
+    };
+    if (runCoupons && admitadOk && cartCoupons.length > 0) {
+      accum(await pruneCouponsInDB({
+        sourceOrigin: 'admitad',
+        couponScope: 'cart',
+        keepIds: cartCoupons.map((c) => c.id)
+      }));
+    } else if (runCoupons || !runCampaigns) {
+      accum(await pruneCouponsInDB());
+    }
+    if (runCampaigns && admitadOk && enrichedCampaigns.length > 0) {
+      const aliIds = enrichedCampaigns.filter((c) => c.sourceOrigin === 'aliexpress_portal').map((c) => c.id);
+      const admIds = enrichedCampaigns.filter((c) => c.sourceOrigin === 'admitad').map((c) => c.id);
+      if (aliIds.length > 0) accum(await pruneCouponsInDB({ sourceOrigin: 'aliexpress_portal', couponScope: 'campaign', keepIds: aliIds }));
+      if (admIds.length > 0) accum(await pruneCouponsInDB({ sourceOrigin: 'admitad', couponScope: 'campaign', keepIds: admIds }));
+    } else if (runCampaigns && !runCoupons) {
+      accum(await pruneCouponsInDB());
+    }
+    summary.coupons.pruned = pruned;
   }
 
   // 2. Refresco diario de precios, descuentos y disponibilidad en AliExpress
