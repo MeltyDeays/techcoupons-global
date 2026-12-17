@@ -113,7 +113,9 @@ const CAMPAIGN_I18N = {
     noCodeBadge: 'No code required',
     ctaLabel: 'Open Campaign Offer',
     autoDiscountNote: 'Discount applied automatically on promo page',
-    upToOff: (pct) => `Up to -${pct}%`
+    upToOff: (pct) => `Up to -${pct}%`,
+    evergreenBadge: 'Ongoing offer',
+    featuredBadge: 'Featured Event'
   },
   es: {
     heading: 'Campañas y Promociones Directas (Sin Código)',
@@ -122,7 +124,9 @@ const CAMPAIGN_I18N = {
     noCodeBadge: 'Sin código',
     ctaLabel: 'Ir a la Campaña',
     autoDiscountNote: 'Descuento aplicado automáticamente en la página',
-    upToOff: (pct) => `Hasta -${pct}%`
+    upToOff: (pct) => `Hasta -${pct}%`,
+    evergreenBadge: 'Oferta activa',
+    featuredBadge: 'Evento Destacado'
   }
 };
 

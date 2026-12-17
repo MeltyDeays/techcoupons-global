@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildActiveCouponsQuery, pruneCouponsInDB } from '../src/data/dbClient.js';
 import { getCouponsForLocale, getCampaignsForLocale } from '../src/data/couponsGenerator.js';
-import { parseAndValidateFeed } from '../scripts/ingest-coupons.js';
+import { parseAndValidateFeed, resolveCleanAliExpressLandingUrl } from '../scripts/ingest-coupons.js';
 
 const now = new Date('2026-11-19T12:00:00Z');
 const base = {
@@ -126,5 +126,51 @@ describe('Filtro público de coupon_scope', () => {
       { ...raw[1], id: 4, promocode: 'SNCEE02', regions: ['CZ'] }
     ], 'admitad', { now: new Date('2026-12-17T12:00:00Z') });
     assert.equal(multiRegion.valid.length, 2);
+  });
+
+  it('campañas: extrae dl_target_url en 302, limpia títulos/EUR en US, ignora % falsos y ordena estacionales primero', async () => {
+    const clean = await resolveCleanAliExpressLandingUrl('https://rzekl.com/g/snow', async () => ({
+      ok: false,
+      status: 302,
+      headers: {
+        get: (h) => h.toLowerCase() === 'location'
+          ? 'https://s.click.aliexpress.com/deep_link.htm?aff_short_key=_x&dl_target_url=https%3A%2F%2Fwww.aliexpress.com%2Fssr%2F300003507%2Fglo-main%3Faf%3D123'
+          : null
+      }
+    }));
+    assert.equal(clean, 'https://www.aliexpress.com/ssr/300003507/glo-main');
+
+    const { valid } = parseAndValidateFeed([
+      {
+        id: 10, species: 'action', promocode: 'NOT REQUIRED',
+        name: '3 Artículos por 5,99€. PC', description: 'promo code is not required',
+        discount: '5€', regions: ['ES', 'US'], date_start: '2024-01-01T00:00:00', date_end: null
+      },
+      {
+        id: 11, species: 'action', promocode: 'NOT REQUIRED',
+        name: 'US WAREHOUSE PRODUCTS!', description: '<US> Fast shipping',
+        discount: '70%', regions: ['US'], date_start: '2022-08-01T00:00:00', date_end: null
+      }
+    ], 'admitad', { now: new Date('2026-12-17T12:00:00Z') });
+
+    const esCamp = valid.find((c) => c.id === 'ali-campaign-10');
+    assert.deepEqual(esCamp.countries, ['es']);
+    assert.equal(esCamp.discountValue, 1);
+
+    const usCamp = valid.find((c) => c.id === 'ali-campaign-11');
+    assert.equal(usCamp.title.es, 'US Warehouse Products');
+    assert.equal(usCamp.discountValue, 70);
+
+    const sorted = getCampaignsForLocale('en-us', {}, {
+      coupons: [
+        { ...base, id: 'evergreen', code: 'NO-CODE', couponScope: 'campaign', discountType: 'percent', discountValue: 90, validFrom: '2024-01-01T00:00:00Z', validUntil: '2026-12-31T00:00:00Z', lastVerifiedAt: '2026-12-17T00:00:00Z' },
+        { ...base, id: 'seasonal', code: 'NO-CODE', couponScope: 'campaign', discountType: 'percent', discountValue: 60, validFrom: '2026-12-16T00:00:00Z', validUntil: '2026-12-18T23:59:00Z', lastVerifiedAt: '2026-12-17T00:00:00Z' }
+      ],
+      now: new Date('2026-12-17T12:00:00Z')
+    });
+    assert.equal(sorted[0].id, 'seasonal');
+    assert.equal(sorted[0].isEvergreen, false);
+    assert.equal(sorted[1].id, 'evergreen');
+    assert.equal(sorted[1].isEvergreen, true);
   });
 });

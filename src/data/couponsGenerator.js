@@ -53,6 +53,8 @@ export function getCampaignsForLocale(
 ) {
   const localeConfig = getLocaleConfig(localeCode);
   const availableStores = localeConfig.stores || ['temu', 'aliexpress'];
+  const nowMs = now.getTime();
+  const DAY_MS = 24 * 60 * 60 * 1000;
 
   return getVerifiedCouponsForLocale(localeConfig, coupons, now)
     .filter((c) => {
@@ -65,11 +67,24 @@ export function getCampaignsForLocale(
       const configured = c.store === 'temu'
         ? AFFILIATE_CONFIG.temuBaseTrackingUrl
         : AFFILIATE_CONFIG.aliexpressBaseTrackingUrl;
+      const validFromMs = new Date(c.validFrom).getTime();
+      const validUntilMs = new Date(c.validUntil).getTime();
+      // Campañas sin fecha fin en Admitad reciben TTL sintético de 14 días; si llevan >30d activas son evergreen.
+      const isEvergreen = (validUntilMs - nowMs) > 11 * DAY_MS && (nowMs - validFromMs) > 30 * DAY_MS;
       return {
         ...c,
+        isEvergreen,
         currencyCode: c.currency,
         numericPrice: c.discountValue,
         affiliateLink: c.affiliateUrl || configured || OFFICIAL_STORE_URL[c.store]
       };
+    })
+    .sort((a, b) => {
+      if (a.isEvergreen !== b.isEvergreen) return a.isEvergreen ? 1 : -1;
+      const discDiff = Number(b.discountValue || 0) - Number(a.discountValue || 0);
+      if (discDiff !== 0) return discDiff;
+      const aGlobal = a.countries?.includes('global') ? 1 : 0;
+      const bGlobal = b.countries?.includes('global') ? 1 : 0;
+      return aGlobal - bGlobal;
     });
 }

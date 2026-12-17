@@ -322,8 +322,8 @@ export function MarketCatalogPage({ storeFilter = null, isRoot = false }) {
           </div>
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 w-full">
-            {campaigns.map((campaign) => (
-              <CampaignCard key={campaign.id} campaign={campaign} localeConfig={localeConfig} />
+            {campaigns.map((campaign, idx) => (
+              <CampaignCard key={campaign.id} campaign={campaign} localeConfig={localeConfig} featured={idx === 0 && !campaign.isEvergreen} />
             ))}
           </div>
         </section>

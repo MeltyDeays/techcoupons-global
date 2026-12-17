@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Routes, Route } from 'react-router-dom';
+import { StaticRouter } from 'react-router-dom/server.js';
+import { createServer as createViteServer } from 'vite';
 
 import { createTrackClickHandler } from '../api/track-click.js';
 import { getAnalyticsConfig, trackOutboundClick } from '../src/utils/analytics.js';
@@ -363,5 +368,152 @@ describe('R5: Multi-Monetization Config, DisplayAdSlot Placement & Comparisons',
     assert.match(legalSrc, /<DisplayAdSlot\s+placement="faq"/);
     assert.doesNotMatch(couponCardSrc, /DisplayAdSlot/);
     assert.doesNotMatch(appSrc, /DisplayAdSlot/);
+  });
+
+  const PARTNER_ENV_KEYS = [
+    'VITE_PARTNER_ENEBA_URL',
+    'VITE_PARTNER_KINGUIN_URL',
+    'VITE_PARTNER_G2A_URL',
+    'VITE_PARTNER_CDKEYS_URL',
+    'VITE_PARTNER_NORDVPN_URL',
+    'VITE_PARTNER_SURFSHARK_URL'
+  ];
+  const STORE_ENV_KEYS = [
+    'VITE_STORE_BANGGOOD_URL',
+    'VITE_STORE_GEEKBUYING_URL',
+    'VITE_STORE_DHGATE_URL',
+    'VITE_STORE_SHEIN_URL',
+    'VITE_STORE_AMAZON_ONELINK_URL',
+    'VITE_STORE_MERCADOLIBRE_URL'
+  ];
+  const ALL_PARTNER_STORE_NAMES = [
+    'Eneba',
+    'Kinguin',
+    'G2A',
+    'CDKeys',
+    'NordVPN',
+    'Surfshark',
+    'Banggood',
+    'Geekbuying',
+    'DHgate',
+    'SHEIN',
+    'Amazon Associates',
+    'Mercado Libre'
+  ];
+
+  async function withMonetizationEnv(overrides, fn) {
+    const allKeys = [...PARTNER_ENV_KEYS, ...STORE_ENV_KEYS];
+    const snapshot = Object.fromEntries(allKeys.map((k) => [k, process.env[k]]));
+    try {
+      for (const k of allKeys) delete process.env[k];
+      for (const [k, v] of Object.entries(overrides || {})) {
+        if (v === undefined || v === null) delete process.env[k];
+        else process.env[k] = v;
+      }
+      return await fn();
+    } finally {
+      for (const k of allKeys) {
+        if (snapshot[k] === undefined) delete process.env[k];
+        else process.env[k] = snapshot[k];
+      }
+    }
+  }
+
+  async function renderComparisonsSsr(pathname = '/en-us/comparisons') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'custom',
+      logLevel: 'silent'
+    });
+    try {
+      const { default: ComparisonsPage } = await vite.ssrLoadModule('/src/pages/ComparisonsPage.jsx');
+      return renderToStaticMarkup(
+        React.createElement(
+          StaticRouter,
+          { location: pathname },
+          React.createElement(
+            Routes,
+            null,
+            React.createElement(Route, {
+              path: '/:locale/comparisons',
+              element: React.createElement(ComparisonsPage)
+            })
+          )
+        )
+      );
+    } finally {
+      await vite.close();
+    }
+  }
+
+  it('marks unconfigured and non-HTTP partner/store env vars as configured: false with empty urls', async () => {
+    await withMonetizationEnv({}, () => {
+      const cfg = getMonetizationConfig();
+      assert.equal(cfg.activeDigitalPartners.length, 0);
+      assert.equal(cfg.activePhysicalStores.length, 0);
+      assert.ok(cfg.digitalPartners.every((p) => p.configured === false && p.url === ''));
+      assert.ok(cfg.physicalStores.every((st) => st.configured === false && st.url === ''));
+    });
+
+    await withMonetizationEnv(
+      {
+        VITE_PARTNER_ENEBA_URL: 'javascript:alert(1)',
+        VITE_PARTNER_NORDVPN_URL: 'ftp://vpn.example.com',
+        VITE_STORE_BANGGOOD_URL: '/relative/path',
+        VITE_STORE_SHEIN_URL: '   '
+      },
+      () => {
+        const cfg = getMonetizationConfig();
+        assert.equal(cfg.activeDigitalPartners.length, 0);
+        assert.equal(cfg.activePhysicalStores.length, 0);
+        assert.ok(cfg.digitalPartners.every((p) => p.configured === false && p.url === ''));
+        assert.ok(cfg.physicalStores.every((st) => st.configured === false && st.url === ''));
+      }
+    );
+  });
+
+  it('hides unconfigured partners and stores in ComparisonsPage SSR while keeping AliExpress Portals picks', async () => {
+    await withMonetizationEnv({}, async () => {
+      const html = await renderComparisonsSsr('/en-us/comparisons');
+
+      for (const name of ALL_PARTNER_STORE_NAMES) {
+        assert.equal(html.includes(name), false, `Unconfigured partner/store leaked into SSR HTML: ${name}`);
+      }
+      assert.equal(html.includes('Digital Gaming Keys &amp; Privacy VPN Partners'), false);
+      assert.equal(html.includes('Digital Gaming Keys & Privacy VPN Partners'), false);
+      assert.equal(html.includes('Verified Global &amp; Regional Stores'), false);
+      assert.equal(html.includes('Verified Global & Regional Stores'), false);
+
+      assert.equal(html.includes('https://s.click.aliexpress.com/e/_c3mBZjPN'), true);
+      assert.equal(html.includes('GameSir Nova 2 Lite'), true);
+      assert.equal(html.includes('VXE Dragonfly R1 Pro'), true);
+    });
+  });
+
+  it('renders only configured NordVPN and Banggood partners in ComparisonsPage SSR', async () => {
+    const nordUrl = 'https://go.nordvpn.net/aff_c?offer_id=15&aff_id=999';
+    const banggoodUrl = 'https://ad.admitad.com/g/banggood-test/';
+
+    await withMonetizationEnv(
+      {
+        VITE_PARTNER_NORDVPN_URL: nordUrl,
+        VITE_STORE_BANGGOOD_URL: banggoodUrl
+      },
+      async () => {
+        const html = await renderComparisonsSsr('/en-us/comparisons');
+        const decodedHtml = html.replace(/&amp;/g, '&');
+
+        assert.equal(decodedHtml.includes('NordVPN'), true);
+        assert.equal(decodedHtml.includes(nordUrl), true);
+        assert.equal(decodedHtml.includes('Banggood'), true);
+        assert.equal(decodedHtml.includes(banggoodUrl), true);
+        assert.equal(decodedHtml.includes('https://s.click.aliexpress.com/e/_c3mBZjPN'), true);
+
+        const hiddenNames = ALL_PARTNER_STORE_NAMES.filter((n) => n !== 'NordVPN' && n !== 'Banggood');
+        for (const name of hiddenNames) {
+          assert.equal(decodedHtml.includes(name), false, `Unexpected unconfigured partner/store rendered: ${name}`);
+        }
+      }
+    );
   });
 });

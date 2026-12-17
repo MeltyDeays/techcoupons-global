@@ -22,6 +22,11 @@ function readBoolFlag(key, defaultVal = true) {
   return raw !== 'false' && raw !== '0' && raw !== 'off';
 }
 
+function readPublicUrl(key) {
+  const raw = readPublicEnv(key);
+  return /^https?:\/\/\S+/i.test(raw) ? raw : '';
+}
+
 const DEFAULT_FEATURED_DEALS = [
   {
     id: 'featured-gamesir-nova2-lite',
@@ -102,8 +107,7 @@ export function getMonetizationConfig() {
       category: 'gaming-keys',
       descriptionEs: 'Claves Steam, PSN, Xbox y tarjetas regalo con descuento',
       descriptionEn: 'Discounted Steam, PSN, Xbox keys & gift cards',
-      url: readPublicEnv('VITE_PARTNER_ENEBA_URL') || 'https://www.eneba.com',
-      configured: Boolean(readPublicEnv('VITE_PARTNER_ENEBA_URL'))
+      envKey: 'VITE_PARTNER_ENEBA_URL'
     },
     {
       id: 'kinguin',
@@ -111,8 +115,7 @@ export function getMonetizationConfig() {
       category: 'gaming-keys',
       descriptionEs: 'Licencias de juegos PC y software Windows/Office',
       descriptionEn: 'PC game keys & Windows/Office digital licenses',
-      url: readPublicEnv('VITE_PARTNER_KINGUIN_URL') || 'https://www.kinguin.net',
-      configured: Boolean(readPublicEnv('VITE_PARTNER_KINGUIN_URL'))
+      envKey: 'VITE_PARTNER_KINGUIN_URL'
     },
     {
       id: 'g2a',
@@ -120,8 +123,7 @@ export function getMonetizationConfig() {
       category: 'gaming-keys',
       descriptionEs: 'Marketplace global de claves digitales y suscripciones',
       descriptionEn: 'Global digital keys & gaming subscriptions marketplace',
-      url: readPublicEnv('VITE_PARTNER_G2A_URL') || 'https://www.g2a.com',
-      configured: Boolean(readPublicEnv('VITE_PARTNER_G2A_URL'))
+      envKey: 'VITE_PARTNER_G2A_URL'
     },
     {
       id: 'cdkeys',
@@ -129,8 +131,7 @@ export function getMonetizationConfig() {
       category: 'gaming-keys',
       descriptionEs: 'Ofertas directas en Game Pass, PS Plus y estrenos PC',
       descriptionEn: 'Direct deals on Game Pass, PS Plus & PC releases',
-      url: readPublicEnv('VITE_PARTNER_CDKEYS_URL') || 'https://www.cdkeys.com',
-      configured: Boolean(readPublicEnv('VITE_PARTNER_CDKEYS_URL'))
+      envKey: 'VITE_PARTNER_CDKEYS_URL'
     },
     {
       id: 'nordvpn',
@@ -138,8 +139,7 @@ export function getMonetizationConfig() {
       category: 'privacy-vpn',
       descriptionEs: 'Protección Wi-Fi público y latencia optimizada gaming',
       descriptionEn: 'Public Wi-Fi security & low-latency gaming VPN',
-      url: readPublicEnv('VITE_PARTNER_NORDVPN_URL') || 'https://nordvpn.com',
-      configured: Boolean(readPublicEnv('VITE_PARTNER_NORDVPN_URL'))
+      envKey: 'VITE_PARTNER_NORDVPN_URL'
     },
     {
       id: 'surfshark',
@@ -147,10 +147,16 @@ export function getMonetizationConfig() {
       category: 'privacy-vpn',
       descriptionEs: 'VPN dispositivos ilimitados para compras internacionales',
       descriptionEn: 'Unlimited-device VPN for global online shopping',
-      url: readPublicEnv('VITE_PARTNER_SURFSHARK_URL') || 'https://surfshark.com',
-      configured: Boolean(readPublicEnv('VITE_PARTNER_SURFSHARK_URL'))
+      envKey: 'VITE_PARTNER_SURFSHARK_URL'
     }
-  ];
+  ].map(({ envKey, ...partner }) => {
+    const validUrl = readPublicUrl(envKey);
+    return {
+      ...partner,
+      url: validUrl || '',
+      configured: Boolean(validUrl)
+    };
+  });
 
   const cashbackPartners = [
     {
@@ -186,8 +192,7 @@ export function getMonetizationConfig() {
       network: 'Admitad',
       noteEs: 'Gadgets RC, impresoras 3D y herramientas',
       noteEn: 'RC gear, 3D printers & electronics',
-      url: readPublicEnv('VITE_STORE_BANGGOOD_URL') || 'https://www.banggood.com',
-      configured: Boolean(readPublicEnv('VITE_STORE_BANGGOOD_URL'))
+      envKey: 'VITE_STORE_BANGGOOD_URL'
     },
     {
       id: 'geekbuying',
@@ -195,8 +200,7 @@ export function getMonetizationConfig() {
       network: 'Admitad',
       noteEs: 'Mini PCs, proyectores y estaciones de energía',
       noteEn: 'Mini PCs, projectors & power stations',
-      url: readPublicEnv('VITE_STORE_GEEKBUYING_URL') || 'https://www.geekbuying.com',
-      configured: Boolean(readPublicEnv('VITE_STORE_GEEKBUYING_URL'))
+      envKey: 'VITE_STORE_GEEKBUYING_URL'
     },
     {
       id: 'dhgate',
@@ -204,8 +208,7 @@ export function getMonetizationConfig() {
       network: 'Admitad',
       noteEs: 'Lotes mayoristas y accesorios directos de fábrica',
       noteEn: 'Wholesale bundles & factory-direct accessories',
-      url: readPublicEnv('VITE_STORE_DHGATE_URL') || 'https://www.dhgate.com',
-      configured: Boolean(readPublicEnv('VITE_STORE_DHGATE_URL'))
+      envKey: 'VITE_STORE_DHGATE_URL'
     },
     {
       id: 'shein',
@@ -213,8 +216,7 @@ export function getMonetizationConfig() {
       network: 'Admitad',
       noteEs: 'Moda, hogar y accesorios de escritorio',
       noteEn: 'Fashion, home & desk accessories',
-      url: readPublicEnv('VITE_STORE_SHEIN_URL') || 'https://www.shein.com',
-      configured: Boolean(readPublicEnv('VITE_STORE_SHEIN_URL'))
+      envKey: 'VITE_STORE_SHEIN_URL'
     },
     {
       id: 'amazon',
@@ -222,8 +224,7 @@ export function getMonetizationConfig() {
       network: 'Amazon OneLink',
       noteEs: 'Enrutamiento automático a tu tienda Amazon regional',
       noteEn: 'Geo-routed to your local Amazon storefront',
-      url: readPublicEnv('VITE_STORE_AMAZON_ONELINK_URL') || 'https://www.amazon.com',
-      configured: Boolean(readPublicEnv('VITE_STORE_AMAZON_ONELINK_URL'))
+      envKey: 'VITE_STORE_AMAZON_ONELINK_URL'
     },
     {
       id: 'mercadolibre',
@@ -231,10 +232,16 @@ export function getMonetizationConfig() {
       network: 'Mercado Libre',
       noteEs: 'Envíos locales rápidos en Latinoamérica',
       noteEn: 'Fast local delivery across Latin America',
-      url: readPublicEnv('VITE_STORE_MERCADOLIBRE_URL') || 'https://www.mercadolibre.com',
-      configured: Boolean(readPublicEnv('VITE_STORE_MERCADOLIBRE_URL'))
+      envKey: 'VITE_STORE_MERCADOLIBRE_URL'
     }
-  ];
+  ].map(({ envKey, ...store }) => {
+    const validUrl = readPublicUrl(envKey);
+    return {
+      ...store,
+      url: validUrl || '',
+      configured: Boolean(validUrl)
+    };
+  });
 
   const displayAdsProvider = readPublicEnv('VITE_DISPLAY_ADS_PROVIDER').toLowerCase();
   const displayAds = {
@@ -245,6 +252,9 @@ export function getMonetizationConfig() {
     journeySiteId: readPublicEnv('VITE_JOURNEY_SITE_ID')
   };
 
+  const activeDigitalPartners = digitalPartners.filter((p) => p.configured && Boolean(p.url));
+  const activePhysicalStores = physicalStores.filter((st) => st.configured && Boolean(st.url));
+
   return {
     flags: {
       digitalPartners: readBoolFlag('VITE_ENABLE_DIGITAL_PARTNERS', true),
@@ -253,8 +263,10 @@ export function getMonetizationConfig() {
       featuredDeals: readBoolFlag('VITE_ENABLE_FEATURED_DEALS', true)
     },
     digitalPartners,
+    activeDigitalPartners,
     cashbackPartners,
     physicalStores,
+    activePhysicalStores,
     displayAds,
     featuredDeals: parseFeaturedDeals()
   };

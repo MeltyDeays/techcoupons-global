@@ -191,23 +191,11 @@ const REGIONAL_ALI_ROOT_HOSTS = new Set([
   'ko.aliexpress.com', 'tr.aliexpress.com', 'ar.aliexpress.com', 'he.aliexpress.com'
 ]);
 
-/**
- * Sigue redirecciones de Admitad/afiliado hasta la landing real de AliExpress y limpia params ajenos.
- */
-export async function resolveCleanAliExpressLandingUrl(rawUrl, fetchImpl = fetch) {
-  const input = String(rawUrl || '').trim();
-  if (!/^https?:\/\//i.test(input)) return null;
+function sanitizeAliExpressUrl(rawTarget) {
   try {
-    const res = await fetchImpl(input, {
-      redirect: 'follow',
-      headers: { 'user-agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(8000)
-    });
-    if (!res?.ok || res.status >= 400 || !res.url) return null;
-    const u = new URL(res.url);
+    const u = new URL(rawTarget);
     if (!/(\.|^)aliexpress\.(com|us|ru)$/i.test(u.hostname)) return null;
     if (u.pathname.includes('/error/404') || u.pathname.includes('/s/error/')) return null;
-
     for (const param of ADMITAD_TRACKING_PARAMS) {
       u.searchParams.delete(param);
     }
@@ -215,6 +203,46 @@ export async function resolveCleanAliExpressLandingUrl(rawUrl, fetchImpl = fetch
       return 'https://www.aliexpress.com/';
     }
     return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sigue redirecciones de Admitad/afiliado hasta la landing real de AliExpress y limpia params ajenos.
+ * Extrae `dl_target_url` de `s.click.aliexpress.com/deep_link.htm` antes de que AliExpress devuelva 404 anti-bot a SSR.
+ */
+export async function resolveCleanAliExpressLandingUrl(rawUrl, fetchImpl = fetch) {
+  let current = String(rawUrl || '').trim();
+  if (!/^https?:\/\//i.test(current)) return null;
+  try {
+    for (let hop = 0; hop < 4; hop++) {
+      const res = await fetchImpl(current, {
+        redirect: 'manual',
+        headers: { 'user-agent': 'Mozilla/5.0' },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!res) return null;
+
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers?.get?.('location');
+        if (!loc) return null;
+        const nextUrl = new URL(loc, current);
+        const dlTarget = nextUrl.searchParams.get('dl_target_url');
+        if (dlTarget) {
+          return sanitizeAliExpressUrl(dlTarget);
+        }
+        if (/(\.|^)aliexpress\.(com|us|ru)$/i.test(nextUrl.hostname) && !nextUrl.hostname.startsWith('s.click.')) {
+          return sanitizeAliExpressUrl(nextUrl.toString());
+        }
+        current = nextUrl.toString();
+        continue;
+      }
+
+      if (!res.ok || res.status >= 400 || !res.url) return null;
+      return sanitizeAliExpressUrl(res.url);
+    }
+    return null;
   } catch {
     return null;
   }
@@ -303,6 +331,46 @@ export async function enrichCampaignsWithPortalsLinks(
   return [...enrichedAli, ...nonAli];
 }
 
+function sanitizeCampaignTitle(raw) {
+  let t = String(raw || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  t = t
+    .replace(/\s*[-–—]\s*p[aá]gina\s+de\s+destino\s+para\s+promocionar(?:\s+(?:app|pc|web))?/gi, '')
+    .replace(/\s*[-–—]\s*toujours\s+allum[eé]/gi, '')
+    .replace(/\s+landing\s+page\b/gi, '')
+    .replace(/\s*\b(pc|app)\s+landing\b/gi, '')
+    .replace(/\s+s[oó]lo\s+disponible\s+en\s+la\s+app\s+de\s+aliexpress\.?/gi, '')
+    .replace(/\s*\b1\.\s*/g, ' ')
+    .replace(/;\s*2\..*$/i, '')
+    .replace(/\s+\b(?:PC|APP|WEB)\b$/i, '')
+    .replace(/^[¡!]+|[!]+$/g, '')
+    .replace(/\s*[-–—:|]+\s*$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  // Convertir títulos completamente en MAYÚSCULAS (ej. "US WAREHOUSE PRODUCTS") a formato legible.
+  const letters = t.replace(/[^A-Za-zÀ-ÿ]/g, '');
+  if (letters.length >= 6 && letters === letters.toUpperCase()) {
+    t = t.toLowerCase().replace(/(^|\s|[|/&-])([a-zà-ÿ])/g, (_, sep, ch) => sep + ch.toUpperCase())
+      .replace(/\b(Us|Uk|Eu|Br|Es|Mx|Vip|App)\b/g, (m) => m.toUpperCase());
+  }
+  return t;
+}
+
+function sanitizeCampaignNotes(raw) {
+  let n = String(raw || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!n) return '';
+  n = n
+    .replace(/^<[A-Z]{2,3}>\s*/g, '')
+    .replace(/MAIS DETALHES NO LINK:\s*https?:\/\/\S+/gi, '')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/\b(promo(?:tion|syon)?\s*(?:code|kodu)\s*(?:is\s*)?(?:not\s+required|gerekmez))\b\.?/gi, '')
+    .replace(/\bcanpeon\s+europeo\s+de\s+vendas\b.*/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s\-–—:|.]+|[\s\-–—:|]+$/g, '')
+    .trim();
+  return n.length > 160 ? `${n.slice(0, 157).trim()}...` : n;
+}
+
 export function normalizeAdmitad(item) {
   // Mapeo estándar de objeto cupón devuelto por API /coupons/ de Admitad
   const validFrom = safeIsoDate(item.date_start, new Date().toISOString());
@@ -345,7 +413,18 @@ export function normalizeAdmitad(item) {
       }
     }
 
-    if (!(discountValue > 0)) {
+    // Evitar que campañas en español/EUR (ej. 5,99€ o Trendyol Europa) se muestren en US.
+    if (countries.includes('us') && countries.includes('es') && (/€|\bEUR\b|art[ií]culos\s+por|super\s+ofertas|para\s+promocionar|campe[oó]n\s+europeo|canpeon\s+europeo/i.test(`${cleanName} ${desc}`))) {
+      countries = countries.filter((c) => c !== 'us');
+    }
+
+    // En campañas, solo aceptar % cuando viene explícitamente con '%' (evita parsear "5,99€" como 5%).
+    const rawDiscStr = String(item.discount_value ?? item.discount ?? '');
+    const explicitPctMatch = rawDiscStr.match(/(\d+(?:\.\d+)?)\s*%/) || cleanName.match(/(\d+(?:\.\d+)?)\s*%/);
+    if (explicitPctMatch) {
+      discountType = 'percent';
+      discountValue = Number(explicitPctMatch[1]);
+    } else {
       discountType = 'percent';
       discountValue = 1;
     }
@@ -376,13 +455,15 @@ export function normalizeAdmitad(item) {
 
   const symbol = currency === 'USD' ? '$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : currency === 'JPY' ? '¥' : `${currency} `;
   const titleDiscount = discountType === 'percent' ? `${discountValue}%` : `${symbol}${discountValue}`;
+  const cleanCampTitle = couponScope === 'campaign' ? sanitizeCampaignTitle(cleanName) : '';
+  const cleanCampNotes = couponScope === 'campaign' ? sanitizeCampaignNotes(desc) : desc;
   const defaultTitleEs = couponScope === 'campaign'
-    ? (cleanName || 'Campaña Oficial AliExpress')
+    ? (cleanCampTitle || 'Campaña Oficial AliExpress')
     : minSpend > 0
       ? `Descuento de ${titleDiscount} en compras desde ${symbol}${minSpend}`
       : (stripPromoCodeFromText(cleanName, rawCode) || 'Cupón Oficial Verificado');
   const defaultTitleEn = couponScope === 'campaign'
-    ? (item.name_en || cleanName || 'Official AliExpress Campaign')
+    ? (sanitizeCampaignTitle(item.name_en || '') || cleanCampTitle || 'Official AliExpress Campaign')
     : minSpend > 0
       ? `${titleDiscount} off orders over ${symbol}${minSpend}`
       : (stripPromoCodeFromText(item.name_en || cleanName, rawCode) || 'Verified Official Coupon');
@@ -411,7 +492,7 @@ export function normalizeAdmitad(item) {
       es: defaultTitleEs,
       en: defaultTitleEn
     },
-    notes: desc ? { es: desc, en: desc } : undefined
+    notes: cleanCampNotes ? { es: cleanCampNotes, en: cleanCampNotes } : undefined
   };
 }
 
@@ -512,15 +593,36 @@ export function parseAndValidateFeed(rawItems, source = 'manual', options = {}) 
         .map((c) => `${c.store}:${c.code.toUpperCase()}`)
     );
     const seen = new Set();
-    const deduped = valid.filter((c) => {
-      if (c.couponScope !== 'cart' || !c.code) return true;
+    const seenCampaigns = new Map();
+    const deduped = [];
+    for (const c of valid) {
+      if (c.couponScope === 'campaign') {
+        const titleKey = String(c.title?.es || c.title?.en || '').toLowerCase().replace(/[^a-z0-9à-ÿа-яё]+/gi, ' ').trim().slice(0, 40);
+        const countriesKey = [...(c.countries || [])].sort().join(',');
+        const campKey = `${c.store}:${countriesKey}:${titleKey}`;
+        const prevIdx = seenCampaigns.get(campKey);
+        if (prevIdx === undefined) {
+          seenCampaigns.set(campKey, deduped.length);
+          deduped.push(c);
+        } else {
+          const prev = deduped[prevIdx];
+          const currScore = (c.channel === 'both' ? 100 : 0) + Number(c.discountValue || 0);
+          const prevScore = (prev.channel === 'both' ? 100 : 0) + Number(prev.discountValue || 0);
+          if (currScore > prevScore) deduped[prevIdx] = c;
+        }
+        continue;
+      }
+      if (c.couponScope !== 'cart' || !c.code) {
+        deduped.push(c);
+        continue;
+      }
       const codeKey = `${c.store}:${c.code.toUpperCase()}`;
-      if (c.countries?.includes('global') && restrictedCodes.has(codeKey)) return false;
+      if (c.countries?.includes('global') && restrictedCodes.has(codeKey)) continue;
       const exactKey = `${codeKey}:${[...(c.countries || [])].sort().join(',')}`;
-      if (seen.has(exactKey)) return false;
+      if (seen.has(exactKey)) continue;
       seen.add(exactKey);
-      return true;
-    });
+      deduped.push(c);
+    }
     return { valid: deduped, invalid };
   }
 

@@ -33,6 +33,56 @@ export default function ComparisonsPage() {
   const routeSlugs = getRouteSlugsForLang(localeConfig.lang);
   const displayCountry = getLocalizedCountryName(localeConfig, localeConfig.lang);
   const monetization = getMonetizationConfig();
+  const activeDigitalPartners = monetization.digitalPartners.filter(
+    (p) => p.configured && /^https?:\/\//i.test(p.url)
+  );
+  const activePhysicalStores = monetization.physicalStores.filter(
+    (st) => st.configured && /^https?:\/\//i.test(st.url)
+  );
+  const showDigitalPartners = Boolean(monetization.flags.digitalPartners && activeDigitalPartners.length > 0);
+  const showPhysicalStores = Boolean(monetization.flags.multiStore && activePhysicalStores.length > 0);
+
+  const heroTitle = (() => {
+    if (showDigitalPartners && showPhysicalStores) {
+      return isEs
+        ? `Comparativas de Periféricos, Tiendas y Claves Digitales (${displayCountry})`
+        : `Hardware Comparisons, Multi-Store & Digital Deals (${displayCountry})`;
+    }
+    if (showDigitalPartners) {
+      return isEs
+        ? `Comparativas de Periféricos Gaming y Claves Digitales (${displayCountry})`
+        : `Gaming Peripherals & Digital Partner Comparisons (${displayCountry})`;
+    }
+    if (showPhysicalStores) {
+      return isEs
+        ? `Comparativas de Periféricos y Tiendas Verificadas (${displayCountry})`
+        : `Hardware Comparisons & Verified Store Deals (${displayCountry})`;
+    }
+    return isEs
+      ? `Comparativas de Periféricos Gaming y Hardware < $50 (${displayCountry})`
+      : `Gaming Peripherals & Hardware Comparisons < $50 (${displayCountry})`;
+  })();
+
+  const heroDescription = (() => {
+    if (showDigitalPartners && showPhysicalStores) {
+      return isEs
+        ? 'Guías rápidas de compra bajo $50 USD combinables con los cupones de carrito activos hoy, tiendas alternativas y partners digitales.'
+        : 'Curated hardware buying guides under $50 USD designed to stack with today’s verified cart coupons, multi-store deals, and digital partners.';
+    }
+    if (showDigitalPartners) {
+      return isEs
+        ? 'Guías rápidas de hardware bajo $50 USD combinables con los cupones de carrito activos hoy, enlaces verificados y partners digitales.'
+        : 'Curated hardware buying guides under $50 USD designed to stack with today’s active cart coupons, verified links, and digital partners.';
+    }
+    if (showPhysicalStores) {
+      return isEs
+        ? 'Guías rápidas de hardware bajo $50 USD combinables con los cupones de carrito activos hoy, enlaces verificados y tiendas alternativas.'
+        : 'Curated hardware buying guides under $50 USD designed to stack with today’s active cart coupons, verified links, and multi-store deals.';
+    }
+    return isEs
+      ? 'Guías rápidas de compra en hardware y periféricos gaming bajo $50 USD combinables con los cupones de carrito activos hoy y enlaces verificados.'
+      : 'Curated gaming peripherals and hardware buying guides under $50 USD designed to stack with today’s active cart coupons and verified links.';
+  })();
 
   return (
     <Layout localeConfig={localeConfig} activeSection="comparisons">
@@ -50,15 +100,11 @@ export default function ComparisonsPage() {
         </div>
 
         <h1 className="mb-2 text-xl sm:text-2xl md:text-3xl font-extrabold text-[#1F1B18] break-words">
-          {isEs
-            ? `Comparativas de Periféricos, Tiendas y Claves Digitales (${displayCountry})`
-            : `Hardware Comparisons, Multi-Store & Digital Deals (${displayCountry})`}
+          {heroTitle}
         </h1>
 
         <p className="text-xs sm:text-sm md:text-base text-[#574B40] leading-relaxed break-words">
-          {isEs
-            ? 'Guías rápidas de compra bajo $50 USD combinables con los cupones de carrito activos hoy, tiendas alternativas y partners digitales.'
-            : 'Curated hardware buying guides under $50 USD designed to stack with today’s verified cart coupons, multi-store deals, and digital partners.'}
+          {heroDescription}
         </p>
 
         <div className="mt-4">
@@ -144,7 +190,7 @@ export default function ComparisonsPage() {
       </div>
 
       {/* Afiliados Digitales / Gaming / VPN */}
-      {monetization.flags.digitalPartners && (
+      {showDigitalPartners && (
         <section className="mb-8 rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-4 sm:p-6 shadow-sm">
           <div className="mb-4 flex items-center gap-2">
             <Gamepad2 className="h-5 w-5 text-[#B85332]" />
@@ -153,7 +199,7 @@ export default function ComparisonsPage() {
             </h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {monetization.digitalPartners.map((partner) => (
+            {activeDigitalPartners.map((partner) => (
               <a
                 key={partner.id}
                 href={partner.url}
@@ -193,7 +239,7 @@ export default function ComparisonsPage() {
       )}
 
       {/* Otras tiendas físicas (Admitad, Amazon OneLink, Mercado Libre) */}
-      {monetization.flags.multiStore && (
+      {showPhysicalStores && (
         <section className="rounded-2xl border border-[#DED4C6] bg-[#FCF9F4] p-4 sm:p-6 shadow-sm">
           <div className="mb-4 flex items-center gap-2">
             <Store className="h-5 w-5 text-[#3D6352]" />
@@ -202,7 +248,7 @@ export default function ComparisonsPage() {
             </h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {monetization.physicalStores.map((st) => (
+            {activePhysicalStores.map((st) => (
               <a
                 key={st.id}
                 href={st.url}
